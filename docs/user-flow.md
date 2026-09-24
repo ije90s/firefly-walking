@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 기준 문서 | [product-requirements.md](product-requirements.md) v1.0 |
+| 기준 문서 | [product-requirements.md](product-requirements.md) v1.1 |
 | 최종 수정 | 2026-09-24 |
 
 ## 단계별 검토

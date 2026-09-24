@@ -1,0 +1,863 @@
+<title>반딧불이 산책 프로토타입</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #080C18;
+    --panel: #10162A;
+    --panel-2: #182141;
+    --line: #27314F;
+    --text: #ECEFF7;
+    --muted: #9CA5C1;
+    --night: #101830;
+    --sheet: #18203C;
+    --glow: #D8F26A;
+    --glow-ink: #1A2204;
+    --sys: #E8EAF1;
+    --sys-ink: #1B1F2B;
+    --sys-accent: #2F5BD0;
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { background: var(--page); }
+  body {
+    margin: 0;
+    color: var(--text);
+    font: 15px/1.6 "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    padding-inline: 16px;
+  }
+  button, select, input { font: inherit; }
+  button:focus-visible, select:focus-visible, input:focus-visible, [role="button"]:focus-visible {
+    outline: 2px solid var(--glow);
+    outline-offset: 2px;
+  }
+
+  .top { max-width: 1100px; margin: 0 auto; padding-block: 28px 4px; }
+  .top h1 { font-family: "Gowun Batang", serif; font-size: 26px; font-weight: 700; margin: 0 0 6px; text-wrap: balance; }
+  .top p { margin: 0; color: var(--muted); max-width: 62ch; }
+
+  .layout { max-width: 1100px; margin: 0 auto; display: grid; gap: 28px; padding-block: 16px 56px; }
+  @media (min-width: 900px) {
+    .layout { grid-template-columns: 400px 1fr; align-items: start; }
+    .phone-col { position: sticky; top: 16px; }
+  }
+
+  /* ---------- phone ---------- */
+  .phone {
+    position: relative;
+    width: min(360px, 100%);
+    aspect-ratio: 360 / 740;
+    margin: 12px auto;
+    border-radius: 38px;
+    overflow: hidden;
+    background: var(--night);
+    box-shadow: 0 0 0 9px #161C30, 0 0 0 10px #2A3354, 0 24px 70px rgba(0, 0, 0, .55);
+    isolation: isolate;
+  }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .sbar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+    display: flex; justify-content: space-between;
+    padding: 12px 26px 0; font-size: 12px; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .screen {
+    position: absolute; inset: 34px 0 0; z-index: 2;
+    display: flex; flex-direction: column;
+    padding: 14px 22px 24px;
+  }
+  .spacer { flex: 1; }
+  .stats { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); }
+  .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 8px var(--glow); margin-right: 7px; vertical-align: 1px; }
+  .speaker { font-size: 12px; color: var(--muted); letter-spacing: .06em; margin-bottom: 4px; }
+  .line { font-family: "Gowun Batang", serif; font-size: 21px; line-height: 1.5; margin: 0; text-wrap: balance; }
+  .line.sm { font-size: 18px; }
+  .sub { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+  .intro { font-size: 14px; color: var(--muted); margin: 0 0 4px; }
+  .actions { display: grid; gap: 8px; margin-top: 20px; }
+  .actions.two { grid-template-columns: 1fr 1fr; margin-top: 14px; }
+  .btn { appearance: none; border: 0; border-radius: 16px; padding: 15px 18px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: var(--glow); color: var(--glow-ink); box-shadow: 0 0 26px color-mix(in srgb, var(--glow) 32%, transparent); }
+  .btn-ghost { background: transparent; color: var(--muted); font-weight: 500; }
+  .btn-quiet { background: rgba(255, 255, 255, .07); color: var(--text); }
+
+  .deny {
+    display: flex; gap: 10px; align-items: center;
+    background: rgba(255, 255, 255, .06); border-radius: 12px;
+    padding: 9px 12px; font-size: 13px; margin-top: 12px;
+  }
+  .deny span { flex: 1; }
+  .linkbtn { appearance: none; background: none; border: 0; color: var(--glow); cursor: pointer; padding: 2px 4px; font-size: 13px; font-weight: 600; }
+  .linkbtn.x { color: var(--muted); font-weight: 400; }
+
+  .walk-label { font-size: 13px; color: var(--muted); }
+  .timer { font-size: 68px; font-weight: 300; line-height: 1.05; letter-spacing: -.02em; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .timer-sub { font-size: 13px; color: var(--muted); }
+  .hint { font-family: "Gowun Batang", serif; font-size: 18px; margin: 0; text-wrap: balance; }
+  .stop { align-self: center; margin-top: 12px; padding: 10px 18px; font-size: 14px; }
+
+  .ask { font-size: 15px; margin: 18px 0 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { appearance: none; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--text); border-radius: 999px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
+  .reveal { transition: opacity .45s ease; }
+  .reveal.off { opacity: 0; pointer-events: none; }
+
+  .s5-top { flex: 0 0 34%; }
+  .count { font-family: "Gowun Batang", serif; font-size: 40px; font-weight: 700; line-height: 1.2; }
+  .bar { height: 6px; background: rgba(255, 255, 255, .09); border-radius: 3px; overflow: hidden; margin-top: 12px; }
+  .bar i { display: block; height: 100%; background: var(--glow); border-radius: 3px; transition: width .6s ease; }
+  .card { background: rgba(255, 255, 255, .05); border-radius: 18px; padding: 16px; margin-top: 18px; }
+  .card label { display: block; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .card select { margin-top: 4px; width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+
+  .scrim { position: absolute; inset: 0; z-index: 5; background: rgba(5, 8, 18, .6); display: flex; align-items: flex-end; }
+  .scrim.center { align-items: center; justify-content: center; padding: 24px; }
+  .sheet { width: 100%; background: var(--sheet); border-radius: 24px 24px 0 0; padding: 22px 22px 26px; }
+  .sys { width: 100%; background: var(--sys); color: var(--sys-ink); border-radius: 26px; padding: 22px 20px 10px; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; text-align: center; }
+  .sys p { margin: 10px 0 14px; font-size: 16px; line-height: 1.45; }
+  .sys button { display: block; width: 100%; appearance: none; background: none; border: 0; color: var(--sys-accent); font-weight: 600; padding: 12px; font-size: 15px; border-top: 1px solid #D0D4E0; cursor: pointer; }
+  .sys-ico { width: 30px; height: 30px; margin: 0 auto; border-radius: 50%; background: radial-gradient(circle, #FFFBE0 0 20%, var(--glow) 45%, #101830 72%); }
+
+  .banner {
+    position: absolute; left: 10px; right: 10px; top: 8px; z-index: 6;
+    display: flex; gap: 10px; align-items: flex-start;
+    background: rgba(28, 36, 64, .97); border: 1px solid var(--line); border-radius: 18px;
+    padding: 12px 14px; cursor: pointer;
+    transform: translateY(-140%); transition: transform .35s ease;
+  }
+  .banner.show { transform: none; }
+  .app-ico { flex: 0 0 26px; height: 26px; border-radius: 8px; background: radial-gradient(circle at 50% 55%, #FFFBE0 0 14%, var(--glow) 32%, #101830 70%); }
+  .b-app { font-size: 11px; color: var(--muted); }
+  .b-title { font-size: 14px; font-weight: 600; }
+  .b-text { font-size: 13px; color: var(--muted); }
+
+  .toast {
+    position: absolute; left: 50%; bottom: 150px; z-index: 6;
+    transform: translateX(-50%);
+    background: rgba(20, 26, 48, .96); border: 1px solid var(--line);
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap;
+    opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ---------- control panel ---------- */
+  .panel { display: grid; gap: 14px; min-width: 0; }
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .group h2 { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .06em; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pbtn { appearance: none; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 10px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
+  .pbtn[aria-pressed="true"] { background: var(--panel-2); border-color: var(--glow); }
+  .pbtn:disabled { opacity: .4; cursor: default; }
+  .readout { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+  .readout span { color: var(--muted); }
+  input[type="range"] { width: 100%; accent-color: var(--glow); }
+  .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  @media (min-width: 560px) { .strip { grid-template-columns: repeat(8, 1fr); } }
+  .strip figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .strip canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 10px; background: var(--night); margin-bottom: 4px; }
+  .help { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .notes { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
+  .notes b { color: var(--text); font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .banner, .reveal, .bar i, .toast { transition: none; }
+  }
+</style>
+
+<header class="top">
+  <h1>반딧불이 산책 프로토타입</h1>
+  <p>기획서 v1.1의 S1~S5 흐름을 직접 눌러볼 수 있는 시안입니다. 오른쪽 조절판에서 빛 개수, 빛 색, 밝기 곡선을 바꿔 보며 정하세요. 반딧불이는 코드로 그린 캐릭터이고, 성장은 4단계입니다.</p>
+</header>
+
+<main class="layout">
+  <div class="phone-col">
+    <div class="phone" id="phone">
+      <canvas id="scene" aria-hidden="true"></canvas>
+      <div class="sbar"><span>12:30</span><span>LTE 86%</span></div>
+
+      <div class="banner" id="banner" role="button" tabindex="0" aria-live="polite">
+        <span class="app-ico"></span>
+        <div>
+          <div class="b-app">반딧불이 산책 · 지금</div>
+          <div class="b-title" id="bTitle"></div>
+          <div class="b-text" id="bText"></div>
+        </div>
+      </div>
+
+      <!-- S1 홈 -->
+      <section class="screen" id="S1" aria-label="홈">
+        <div class="stats">
+          <span><span class="dot"></span><b id="hLights">빛 4</b></span>
+          <span id="hNext"></span>
+        </div>
+        <div class="deny" id="denyBanner" hidden>
+          <span>알림을 켜면 반딧불이가 부를 수 있어요</span>
+          <button class="linkbtn" id="denyOn">켜기</button>
+          <button class="linkbtn x" id="denyX" aria-label="안내 닫기">닫기</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="speaker">반딧불이</div>
+        <p class="intro" id="hIntro" hidden>안녕하세요, 저는 밖에 나가야 빛이 나는 반딧불이예요.</p>
+        <p class="line" id="hLine"></p>
+        <p class="sub" id="hSub" hidden></p>
+        <div class="actions">
+          <button class="btn btn-primary" id="goBtn">지금 나가기</button>
+          <button class="btn btn-ghost" id="laterBtn">나중에</button>
+        </div>
+      </section>
+
+      <!-- S3 산책 중 -->
+      <section class="screen" id="S3" aria-label="산책 중" hidden>
+        <div class="walk-label">산책 중</div>
+        <div class="timer" id="timer">10:00</div>
+        <div class="timer-sub">남은 시간</div>
+        <div class="spacer"></div>
+        <p class="hint" id="walkHint"></p>
+        <p class="sub">화면을 꺼도 괜찮아요. 10분 되면 알려줄게요.</p>
+        <button class="btn btn-ghost stop" id="stopBtn">그만하기</button>
+      </section>
+
+      <!-- S4 결과 -->
+      <section class="screen" id="S4" aria-label="산책 결과" hidden>
+        <div class="spacer"></div>
+        <div class="speaker">반딧불이</div>
+        <p class="line" id="rLine"></p>
+        <p class="sub" id="rSub"></p>
+        <div class="reveal off" id="rMore">
+          <div id="askWrap">
+            <p class="ask">밖 공기 어땠어요?</p>
+            <div class="chips">
+              <button class="chip" data-fb="fresh">상쾌했어</button>
+              <button class="chip" data-fb="soso">그냥 그랬어</button>
+              <button class="chip" data-fb="notout">사실 못 나갔어</button>
+            </div>
+          </div>
+          <div class="actions" id="homeWrap"><button class="btn btn-quiet" id="rHome">홈으로</button></div>
+        </div>
+      </section>
+
+      <!-- S5 완료 후 -->
+      <section class="screen" id="S5" aria-label="완료 후" hidden>
+        <div class="s5-top"></div>
+        <div class="speaker">모은 빛</div>
+        <div class="count" id="cLights">빛 5개</div>
+        <div class="bar"><i id="cBar"></i></div>
+        <p class="sub" id="cNext"></p>
+        <div class="card" id="remCard" hidden>
+          <p class="line sm">내일 점심에도 불러줄까요?</p>
+          <label for="remTime">알림 시간</label>
+          <select id="remTime">
+            <option>11:30</option><option>12:00</option><option selected>12:30</option><option>13:00</option><option>13:30</option>
+          </select>
+          <div class="actions two">
+            <button class="btn btn-primary" id="remYes">좋아요</button>
+            <button class="btn btn-ghost" id="remNo">괜찮아요</button>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="actions" id="s5HomeWrap"><button class="btn btn-quiet" id="s5Home">홈으로</button></div>
+      </section>
+
+      <!-- 반딧불이 시트 (S2 안내, 그만하기 확인) -->
+      <div class="scrim" id="sheetScrim" hidden>
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shLine">
+          <div class="speaker">반딧불이</div>
+          <p class="line sm" id="shLine"></p>
+          <p class="sub" id="shSub"></p>
+          <div class="actions">
+            <button class="btn btn-primary" id="shA"></button>
+            <button class="btn btn-ghost" id="shB"></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 시스템 권한 팝업 -->
+      <div class="scrim center" id="sysScrim" hidden>
+        <div class="sys" role="dialog" aria-modal="true" aria-labelledby="sysMsg">
+          <div class="sys-ico"></div>
+          <p id="sysMsg">'반딧불이 산책'에서 알림을 보내도록 허용하시겠습니까?</p>
+          <button id="sysAllow">허용</button>
+          <button id="sysDeny">허용 안함</button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" role="status"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <section class="group">
+      <h2>화면 이동</h2>
+      <div class="row">
+        <button class="pbtn" id="pHome">홈</button>
+        <button class="pbtn" id="pWalk">산책 시작</button>
+        <button class="pbtn" id="pSkip">10분 완료로 건너뛰기</button>
+        <button class="pbtn" id="pRemind">리마인드 알림 받기</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>사용자 상태</h2>
+      <div class="row" id="presets">
+        <button class="pbtn" data-preset="first">첫 실행</button>
+        <button class="pbtn" data-preset="day4">4일째</button>
+        <button class="pbtn" data-preset="walked">오늘 이미 걸음</button>
+        <button class="pbtn" data-preset="day30">30일째</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="pbtn" id="pNextDay">다음 날로 넘기기</button></div>
+    </section>
+
+    <section class="group">
+      <h2>누적 빛</h2>
+      <div class="readout"><b id="lvRead">빛 4개</b><span id="lvStage">2단계</span></div>
+      <input type="range" id="lights" min="0" max="40" step="1" value="4" aria-label="누적 빛 개수">
+      <div class="strip" id="strip"></div>
+      <p class="help">빛 개수별 밝기 비교입니다. 빛 3, 10, 30개에서 모습이 바뀝니다.</p>
+    </section>
+
+    <section class="group">
+      <h2>빛 색</h2>
+      <div class="row" data-seg="color">
+        <button class="pbtn" data-val="lime">연두빛 노랑</button>
+        <button class="pbtn" data-val="amber">호박색</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>밝기 곡선</h2>
+      <div class="row" data-seg="curve">
+        <button class="pbtn" data-val="log">초반에 크게</button>
+        <button class="pbtn" data-val="linear">일정하게</button>
+      </div>
+      <p class="help">초반에 크게: 빛 1~3개 사이 변화가 뚜렷하고 뒤로 갈수록 완만합니다. 일정하게: 빛 30개까지 같은 폭으로 밝아집니다.</p>
+    </section>
+
+    <section class="group">
+      <h2>산책 시간</h2>
+      <div class="row" data-seg="speed">
+        <button class="pbtn" data-val="60">1초 = 1분</button>
+        <button class="pbtn" data-val="1">실제 시간</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>알림 권한</h2>
+      <div class="row" data-seg="notif">
+        <button class="pbtn" data-val="granted">허용</button>
+        <button class="pbtn" data-val="denied">거부</button>
+        <button class="pbtn" data-val="unknown">아직 안 물음</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>확인할 점</h2>
+      <ul class="notes">
+        <li><b>성장 단계:</b> 4단계로 확정했습니다. 처음 모습(빛 0~2), 빛 3·10·30개에서 모습이 바뀝니다.</li>
+        <li><b>그만하기 확인 문구:</b> 3분 전에는 "빛 방울까지 N분", 3분 뒤에는 "10분까지 N분"으로 나눴습니다. 기획서에는 한 가지 문구만 있습니다.</li>
+        <li><b>밝기 곡선:</b> 기본값은 "초반에 크게"입니다. 빛 1개와 3개의 차이를 두 곡선에서 비교해 보세요.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const COLORS = {
+    lime:  { mid: "#D8F26A", ink: "#1A2204", rgb: [216, 242, 106], core: [246, 255, 214] },
+    amber: { mid: "#FFB85C", ink: "#2A1702", rgb: [255, 184, 92],  core: [255, 243, 219] },
+  };
+  const STAGE_AT = [0, 3, 10, 30];
+  const PRESETS = {
+    first:  { lights: 0,  today: false, firstRun: true,  firstDone: false, notif: "unknown" },
+    day4:   { lights: 4,  today: false, firstRun: false, firstDone: true,  notif: "granted" },
+    walked: { lights: 5,  today: true,  firstRun: false, firstDone: true,  notif: "granted" },
+    day30:  { lights: 30, today: false, firstRun: false, firstDone: true,  notif: "granted" },
+  };
+  const HOME_LINES = ["10분만 같이 걸을래요?", "바깥 공기가 궁금해요. 10분만 나가볼까요?", "신발만 신어볼까요? 10분이면 충분해요."];
+
+  const S = {
+    screen: "S1", lights: 4, disp: 4, today: false, firstRun: false, firstDone: true,
+    notif: "granted", color: "lime", curve: "log", speed: 60,
+    walk: null, s4: null, denyDismissed: false, preset: "day4",
+  };
+
+  const stageOf = (n) => (n < 3 ? 1 : n < 10 ? 2 : n < 30 ? 3 : 4);
+  function glowOf(n, curve = S.curve) {
+    if (n <= 0) return 0.06;
+    const c = Math.min(n, 30);
+    return curve === "log" ? 0.14 + 0.86 * Math.log(1 + c) / Math.log(31) : 0.1 + 0.9 * c / 30;
+  }
+  const nextAt = (n) => STAGE_AT.find((t) => t > n);
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
+
+  /* ---------- UI helpers ---------- */
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  let bannerTimer = 0, bannerTap = null;
+  function showBanner(title, text, onTap) {
+    $("#bTitle").textContent = title;
+    $("#bText").textContent = text;
+    bannerTap = onTap || null;
+    $("#banner").classList.add("show");
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(hideBanner, 3600);
+  }
+  function hideBanner() { $("#banner").classList.remove("show"); }
+  $("#banner").addEventListener("click", () => { hideBanner(); bannerTap && bannerTap(); });
+  $("#banner").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#banner").click(); } });
+
+  let sheetA = null, sheetB = null;
+  function showSheet({ line, sub = "", a, b, onA, onB }) {
+    $("#shLine").textContent = line;
+    $("#shSub").textContent = sub;
+    $("#shSub").hidden = !sub;
+    $("#shA").textContent = a;
+    $("#shB").textContent = b || "";
+    $("#shB").hidden = !b;
+    sheetA = onA; sheetB = onB;
+    $("#sheetScrim").hidden = false;
+    $("#shA").focus();
+  }
+  function hideSheet() { $("#sheetScrim").hidden = true; }
+  $("#shA").addEventListener("click", () => sheetA && sheetA());
+  $("#shB").addEventListener("click", () => sheetB && sheetB());
+
+  function hideOverlays() { hideSheet(); $("#sysScrim").hidden = true; }
+
+  /* ---------- flow ---------- */
+  function go(screen) {
+    S.screen = screen;
+    for (const id of ["S1", "S3", "S4", "S5"]) $("#" + id).hidden = id !== screen;
+    render();
+  }
+
+  function onGo() {
+    if (S.notif === "unknown") {
+      showSheet({
+        line: "10분 되면 알려줄게요",
+        sub: "산책하는 동안 화면을 꺼도 돼요.",
+        a: "좋아요",
+        onA: () => { hideSheet(); $("#sysScrim").hidden = false; $("#sysAllow").focus(); },
+      });
+    } else {
+      startWalk();
+    }
+  }
+  $("#sysAllow").addEventListener("click", () => { S.notif = "granted"; $("#sysScrim").hidden = true; startWalk(); });
+  $("#sysDeny").addEventListener("click", () => { S.notif = "denied"; $("#sysScrim").hidden = true; startWalk(); });
+
+  function startWalk() {
+    hideOverlays();
+    S.walk = { start: performance.now(), stopAsked: false, ending: false };
+    S.firstRun = false;
+    go("S3");
+  }
+  const elapsedMin = (now) => S.walk ? ((now - S.walk.start) / 1000) * S.speed / 60 : 0;
+
+  function onStop() {
+    if (!S.walk) return;
+    const el = elapsedMin(performance.now());
+    if (!S.walk.stopAsked) {
+      S.walk.stopAsked = true;
+      const line = el < 3
+        ? `${Math.max(1, Math.ceil(3 - el))}분만 더 걸으면 빛 방울이 맺혀요`
+        : `${Math.max(1, Math.ceil(10 - el))}분 남았어요. 조금만 더 걸어볼까요?`;
+      showSheet({ line, a: "계속 걷기", b: "그만할래요", onA: hideSheet, onB: () => { hideSheet(); endNow(); } });
+    } else {
+      endNow();
+    }
+  }
+  function endNow() {
+    if (!S.walk) return;
+    enterS4("partial", Math.floor(elapsedMin(performance.now())));
+  }
+  function completeWalk() {
+    if (!S.walk || S.walk.ending) return;
+    S.walk.ending = true;
+    hideSheet();
+    if (S.notif === "granted") {
+      showBanner("10분 됐어요!", "반딧불이가 반짝거려요", null);
+      setTimeout(() => enterS4("complete", 10), 1300);
+    } else {
+      enterS4("complete", 10);
+    }
+  }
+
+  let revealTimer = 0;
+  function enterS4(mode, m) {
+    hideOverlays();
+    S.walk = null;
+    const gained = m >= 3 && !S.today;
+    const from = S.lights;
+    if (gained) { S.lights += 1; S.today = true; }
+    else S.disp = S.lights;
+    S.s4 = { mode, m, gained, from, t0: performance.now(), fill: mode === "complete" ? 1 : Math.min(m / 10, 1) };
+
+    let line, sub;
+    if (mode === "complete") {
+      line = gained ? "10분 다 걸었어요!" : "오늘 또 나왔네요!";
+      sub = gained ? "오늘의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요." : "반딧불이가 신났어요. 오늘의 빛은 이미 모았어요.";
+    } else if (m >= 3) {
+      line = `${m}분 걸었어요!`;
+      sub = gained ? "오늘의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요." : "오늘 또 나와줘서 반딧불이가 신났어요.";
+    } else {
+      line = "잠깐 바람 쐰 것도 좋았어요.";
+      sub = "빛 방울은 3분부터 맺혀요. 다음엔 조금만 더 걸어봐요.";
+    }
+    $("#rLine").textContent = line;
+    $("#rSub").textContent = sub;
+    $("#askWrap").hidden = mode !== "complete";
+    $("#homeWrap").hidden = mode === "complete";
+    $("#rMore").classList.add("off");
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(() => $("#rMore").classList.remove("off"), reduce ? 0 : gained ? 2600 : 700);
+    go("S4");
+  }
+
+  $("#goBtn").addEventListener("click", onGo);
+  $("#laterBtn").addEventListener("click", () => toast("30분 뒤에 다시 부를게요"));
+  $("#stopBtn").addEventListener("click", onStop);
+  $("#rHome").addEventListener("click", () => { S.s4 = null; go("S1"); });
+  document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { S.s4 = null; go("S5"); }));
+  $("#remYes").addEventListener("click", () => { S.firstDone = true; toast(`내일 ${$("#remTime").value}에 부를게요`); go("S1"); });
+  $("#remNo").addEventListener("click", () => { S.firstDone = true; go("S1"); });
+  $("#s5Home").addEventListener("click", () => go("S1"));
+  $("#denyOn").addEventListener("click", () => { S.notif = "granted"; toast("설정에서 알림을 켰어요 (시뮬레이션)"); render(); });
+  $("#denyX").addEventListener("click", () => { S.denyDismissed = true; render(); });
+
+  /* ---------- panel ---------- */
+  $("#pHome").addEventListener("click", () => { hideOverlays(); S.walk = null; S.s4 = null; go("S1"); });
+  $("#pWalk").addEventListener("click", () => { hideOverlays(); S.s4 = null; if (S.screen !== "S1") go("S1"); onGo(); });
+  $("#pSkip").addEventListener("click", () => {
+    if (!S.walk) return;
+    S.walk.start = performance.now() - (10 * 60 / S.speed) * 1000;
+  });
+  $("#pRemind").addEventListener("click", () => {
+    if (S.notif !== "granted") { toast("알림 권한이 없어서 알림이 오지 않아요"); return; }
+    showBanner("반딧불이가 바깥 공기가 궁금하대요", "지금 10분만 같이 걸을래요?", () => { if (!S.walk) { hideOverlays(); S.s4 = null; go("S1"); } });
+  });
+  $("#pNextDay").addEventListener("click", () => { S.today = false; toast("다음 날이 되었어요"); render(); });
+
+  document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+    const p = PRESETS[b.dataset.preset];
+    Object.assign(S, p, { disp: p.lights, walk: null, s4: null, denyDismissed: false, preset: b.dataset.preset });
+    hideOverlays();
+    go("S1");
+  }));
+
+  $("#lights").addEventListener("input", (e) => {
+    S.lights = Number(e.target.value);
+    S.disp = S.lights;
+    S.preset = null;
+    render();
+  });
+
+  document.querySelectorAll("[data-seg]").forEach((seg) => {
+    seg.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-val]");
+      if (!b) return;
+      const key = seg.dataset.seg;
+      const v = b.dataset.val;
+      if (key === "speed" && S.walk) {
+        const el = elapsedMin(performance.now());
+        S.speed = Number(v);
+        S.walk.start = performance.now() - (el * 60 / S.speed) * 1000;
+      } else {
+        S[key] = key === "speed" ? Number(v) : v;
+      }
+      if (key === "color") applyColor();
+      if (key === "color" || key === "curve") drawStrip();
+      render();
+    });
+  });
+
+  function applyColor() {
+    const c = COLORS[S.color];
+    document.documentElement.style.setProperty("--glow", c.mid);
+    document.documentElement.style.setProperty("--glow-ink", c.ink);
+  }
+
+  function render() {
+    const n = S.lights;
+    const t = nextAt(n);
+    // S1
+    $("#hLights").textContent = `빛 ${n}`;
+    $("#hNext").textContent = t ? `다음 모습까지 빛 ${t - n}` : "가장 밝은 모습이에요";
+    $("#hIntro").hidden = !S.firstRun;
+    $("#denyBanner").hidden = !(S.notif === "denied" && !S.denyDismissed);
+    if (S.today) {
+      $("#hLine").textContent = "오늘 충분히 빛났어요.";
+      $("#hSub").textContent = "그래도 또 나가볼까요?";
+      $("#hSub").hidden = false;
+    } else {
+      $("#hLine").textContent = S.firstRun ? HOME_LINES[0] : HOME_LINES[n % HOME_LINES.length];
+      $("#hSub").hidden = true;
+    }
+    // S5
+    const st = stageOf(n);
+    const lo = STAGE_AT[st - 1];
+    $("#cLights").textContent = `빛 ${n}개`;
+    $("#cBar").style.width = t ? `${((n - lo) / (t - lo)) * 100}%` : "100%";
+    $("#cNext").textContent = t ? `다음 모습까지 빛 ${t - n}개` : "가장 밝은 모습이 되었어요";
+    $("#remCard").hidden = S.firstDone;
+    $("#s5HomeWrap").hidden = !S.firstDone;
+    // panel
+    $("#lights").value = n;
+    $("#lvRead").textContent = `빛 ${n}개`;
+    $("#lvStage").textContent = `${st}단계${S.today ? " · 오늘 빛 모음" : ""}`;
+    $("#pSkip").disabled = !S.walk;
+    document.querySelectorAll("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === S.preset)));
+    document.querySelectorAll("[data-seg]").forEach((seg) => {
+      const cur = String(S[seg.dataset.seg]);
+      seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.val === cur)));
+    });
+  }
+
+  /* ---------- drawing ---------- */
+  function ellipse(ctx, x, y, rx, ry, rot = 0) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+  }
+
+  function drawFirefly(ctx, x, y, s, g, stage, t, col, flash = 1) {
+    const flick = reduce ? 1 : 1 + 0.05 * Math.sin(t * 2.3) + 0.03 * Math.sin(t * 5.1 + 1);
+    const tailY = y + 8 * s;
+
+    // halo
+    const haloR = s * (24 + 90 * g) * flick * (flash > 1 ? 1 + (flash - 1) * 0.35 : 1);
+    const halo = ctx.createRadialGradient(x, tailY, 0, x, tailY, haloR);
+    halo.addColorStop(0, rgba(col.rgb, (0.22 + 0.5 * g) * flash));
+    halo.addColorStop(0.35, rgba(col.rgb, (0.06 + 0.2 * g) * flash));
+    halo.addColorStop(1, rgba(col.rgb, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(x - haloR, tailY - haloR, haloR * 2, haloR * 2);
+
+    // wings
+    const flap = reduce ? 0 : Math.sin(t * 10) * 0.22;
+    ctx.fillStyle = "rgba(200,214,255,0.14)";
+    ctx.strokeStyle = "rgba(200,214,255,0.32)";
+    ctx.lineWidth = 1;
+    if (stage === 1) {
+      for (const d of [-1, 1]) { ellipse(ctx, x + d * 6 * s, y - 6 * s, 3.5 * s, 2.4 * s, d * 0.6); ctx.fill(); ctx.stroke(); }
+    } else {
+      const w = stage >= 3 ? 1.35 : 1;
+      for (const d of [-1, 1]) {
+        ellipse(ctx, x + d * 10 * s * w, y - 8 * s, 11 * s * w, 5.5 * s * w, d * (0.5 + flap));
+        ctx.fill(); ctx.stroke();
+        if (stage >= 3) { ellipse(ctx, x + d * 8 * s, y - 1 * s, 7 * s, 3.5 * s, d * (0.9 + flap)); ctx.fill(); ctx.stroke(); }
+      }
+    }
+
+    // abdomen (the light)
+    ellipse(ctx, x, tailY, (7 + stage * 0.6) * s, (10 + stage * 0.8) * s);
+    ctx.fillStyle = "#3A4270";
+    ctx.fill();
+    const k = Math.min(1, (0.2 + 0.8 * g) * flash);
+    const lamp = ctx.createRadialGradient(x, tailY + 2 * s, 0, x, tailY, (10 + stage) * s);
+    lamp.addColorStop(0, rgba(col.core, k));
+    lamp.addColorStop(0.55, rgba(col.rgb, k * 0.95));
+    lamp.addColorStop(1, rgba(col.rgb, k * 0.35));
+    ellipse(ctx, x, tailY, (7 + stage * 0.6) * s, (10 + stage * 0.8) * s);
+    ctx.fillStyle = lamp;
+    ctx.fill();
+
+    // thorax + head
+    ctx.fillStyle = "#2B3258";
+    ellipse(ctx, x, y - 4 * s, 6.5 * s, 6 * s); ctx.fill();
+    ellipse(ctx, x, y - 13 * s, 5.5 * s, 5.2 * s); ctx.fill();
+    ctx.fillStyle = "#EEF1FA";
+    for (const d of [-1, 1]) { ellipse(ctx, x + d * 2.2 * s, y - 13.5 * s, 1.1 * s, 1.2 * s); ctx.fill(); }
+
+    // antennae
+    ctx.strokeStyle = "#5C6594";
+    ctx.lineWidth = 1.2 * Math.min(s, 1.6);
+    for (const d of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x + d * 2 * s, y - 17 * s);
+      ctx.quadraticCurveTo(x + d * 3 * s, y - 24 * s, x + d * 8 * s, y - 26 * s);
+      ctx.stroke();
+      if (stage >= 3) {
+        ellipse(ctx, x + d * 8 * s, y - 26 * s, 1.5 * s, 1.5 * s);
+        ctx.fillStyle = rgba(col.rgb, 0.5 + 0.5 * g);
+        ctx.fill();
+      }
+    }
+
+    // stage 4 sparkles
+    if (stage >= 4) {
+      for (let i = 0; i < 5; i++) {
+        const a = (reduce ? 0 : t * 0.6) + (i * Math.PI * 2) / 5;
+        const r = 34 * s;
+        ellipse(ctx, x + Math.cos(a) * r, tailY - 6 * s + Math.sin(a) * r * 0.55, 1.6 * s, 1.6 * s);
+        ctx.fillStyle = rgba(col.core, 0.85);
+        ctx.fill();
+      }
+    }
+  }
+
+  function dropPath(ctx, cx, top, h) {
+    const w = h * 0.72;
+    ctx.beginPath();
+    ctx.moveTo(cx, top);
+    ctx.bezierCurveTo(cx + w * 0.15, top + h * 0.25, cx + w * 0.55, top + h * 0.5, cx + w * 0.5, top + h * 0.7);
+    ctx.bezierCurveTo(cx + w * 0.45, top + h * 0.92, cx + w * 0.2, top + h, cx, top + h);
+    ctx.bezierCurveTo(cx - w * 0.2, top + h, cx - w * 0.45, top + h * 0.92, cx - w * 0.5, top + h * 0.7);
+    ctx.bezierCurveTo(cx - w * 0.55, top + h * 0.5, cx - w * 0.15, top + h * 0.25, cx, top);
+    ctx.closePath();
+  }
+  function drawDrop(ctx, cx, top, h, fill, col) {
+    const formed = fill >= 0.3;
+    if (formed) {
+      const gr = ctx.createRadialGradient(cx, top + h * 0.65, 0, cx, top + h * 0.65, h * 1.6);
+      gr.addColorStop(0, rgba(col.rgb, 0.25 * fill + 0.1));
+      gr.addColorStop(1, rgba(col.rgb, 0));
+      ctx.fillStyle = gr;
+      ctx.fillRect(cx - h * 1.6, top + h * 0.65 - h * 1.6, h * 3.2, h * 3.2);
+    }
+    ctx.save();
+    dropPath(ctx, cx, top, h);
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    ctx.fill();
+    ctx.clip();
+    const fy = top + h * (1 - fill);
+    const lg = ctx.createLinearGradient(0, fy, 0, top + h);
+    lg.addColorStop(0, rgba(col.core, 0.95));
+    lg.addColorStop(1, rgba(col.rgb, 0.9));
+    ctx.fillStyle = lg;
+    ctx.fillRect(cx - h, fy, h * 2, h);
+    ctx.restore();
+    dropPath(ctx, cx, top, h);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = formed ? rgba(col.rgb, 0.9) : "rgba(156,165,193,0.55)";
+    ctx.setLineDash(formed ? [] : [3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // background stars (fixed seed)
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const STARS = Array.from({ length: 46 }, () => ({ x: rnd(), y: rnd() * 0.6, r: 0.4 + rnd() * 0.9, a: 0.25 + rnd() * 0.5, p: rnd() * 6.28 }));
+
+  function drawBg(ctx, W, H, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#1B2549");
+    g.addColorStop(0.6, "#121A36");
+    g.addColorStop(1, "#0D1329");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    for (const s of STARS) {
+      ctx.fillStyle = `rgba(226,232,255,${s.a * (reduce ? 1 : 0.65 + 0.35 * Math.sin(t * 0.8 + s.p))})`;
+      ctx.fillRect(s.x * W, s.y * H, s.r, s.r);
+    }
+    const hills = [["#0F1630", 0.83, 14, 1.3], ["#0A0F22", 0.88, 10, 2.1]];
+    for (const [c, base, amp, f] of hills) {
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, H * base - Math.sin((x / W) * Math.PI * f + base * 9) * amp);
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fillStyle = c;
+      ctx.fill();
+    }
+  }
+
+  const cv = $("#scene");
+  const ctx = cv.getContext("2d");
+  const POS = { S1: [0.40, 1.9], S3: [0.47, 1.35], S4: [0.40, 1.9], S5: [0.20, 1.25] };
+  const cur = { y: 0.40, s: 1.9 };
+  const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+
+  function frame(now) {
+    const r = cv.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = r.width, H = r.height, t = now / 1000;
+    const col = COLORS[S.color];
+
+    drawBg(ctx, W, H, t);
+
+    const target = POS[S.screen];
+    const k = reduce ? 1 : 0.08;
+    cur.y += (target[0] - cur.y) * k;
+    cur.s += (target[1] - cur.s) * k;
+
+    // displayed light count
+    let flash = 1, flight = null;
+    if (S.screen === "S4" && S.s4 && S.s4.gained) {
+      const p = reduce ? 9 : (now - S.s4.t0) / 1000;
+      if (p < 1.2) { S.disp = S.s4.from; flight = ease(p / 1.2); }
+      else if (p < 2.4) S.disp = S.s4.from + (p - 1.2) / 1.2;
+      else S.disp = S.lights;
+      if (p >= 1.2 && p < 4) flash = 1 + 1.3 * Math.exp(-(p - 1.2) * 3.5);
+    } else {
+      S.disp += (S.lights - S.disp) * (reduce ? 1 : 0.12);
+    }
+
+    const stage = stageOf(Math.floor(S.disp + 0.001));
+    const s = cur.s * (1 + 0.14 * (stage - 1));
+    const bob = reduce ? 0 : Math.sin(t * 1.4) * 4;
+    const x = W / 2, y = H * cur.y + bob;
+    drawFirefly(ctx, x, y, s, glowOf(S.disp), stage, t, col, flash);
+
+    const dropTop = H * cur.y + 50 * cur.s;
+    if (S.screen === "S3" && S.walk) {
+      const el = elapsedMin(now);
+      const fill = Math.min(el / 10, 1);
+      drawDrop(ctx, x, dropTop, 36, fill, col);
+      const rem = Math.max(0, 10 - el);
+      const secs = Math.ceil(rem * 60);
+      $("#timer").textContent = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+      $("#walkHint").textContent = el < 3
+        ? `${Math.max(1, Math.ceil(3 - el))}분 뒤 빛 방울이 맺혀요`
+        : "빛 방울이 맺혔어요. 10분이면 가득 차요.";
+      if (el >= 10) completeWalk();
+    }
+    if (flight !== null) {
+      const fy = dropTop + (y + 8 * s - dropTop) * flight;
+      const size = 36 * (1 - 0.7 * flight);
+      drawDrop(ctx, x, fy - size * 0.2, size, S.s4.fill, col);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  function drawStrip() {
+    const wrap = $("#strip");
+    const ns = [0, 1, 2, 3, 5, 10, 20, 30];
+    if (!wrap.children.length) {
+      wrap.innerHTML = ns.map((n) => `<figure><canvas width="144" height="144" data-n="${n}"></canvas>빛 ${n}</figure>`).join("");
+    }
+    const col = COLORS[S.color];
+    wrap.querySelectorAll("canvas").forEach((c) => {
+      const n = Number(c.dataset.n);
+      const g = c.getContext("2d");
+      g.setTransform(2, 0, 0, 2, 0, 0);
+      g.fillStyle = "#101830";
+      g.fillRect(0, 0, 72, 72);
+      const st = stageOf(n);
+      drawFirefly(g, 36, 34, 0.72 * (1 + 0.14 * (st - 1)), glowOf(n), st, 0, col, 1);
+    });
+  }
+
+  applyColor();
+  drawStrip();
+  go("S1");
+  requestAnimationFrame(frame);
+})();
+</script>
