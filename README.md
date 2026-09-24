@@ -1,0 +1,21 @@
+# firefly-walking
+
+> "10분이라도 잠깐 밖에 나가서 걷자"
+
+반딧불이 캐릭터와 함께 짧은 산책을 시작하도록 돕는 Android 앱 (React Native, MVP 단계).
+
+## 문서
+
+| 문서 | 내용 |
+| --- | --- |
+| [docs/product-requirements.md](docs/product-requirements.md) | 현재 최신 기획서 (PRD) |
+| [docs/user-flow.md](docs/user-flow.md) | 사용자 플로우와 화면 흐름 |
+| [docs/screen-spec.md](docs/screen-spec.md) | 화면별 명세 |
+| [docs/decisions.md](docs/decisions.md) | 주요 결정 사항 기록 |
+| `design/` | 화면 디자인 산출물 |
+
+## 문서 관리 규칙
+
+- 기획서는 항상 최신 상태로 유지한다. 내용이 바뀌면 상단의 버전과 최종 수정일을 올리고, 문서 끝의 변경 이력에 한 줄 추가한다.
+- 결정이 생기거나 바뀌면 `decisions.md`에 새 항목을 추가한다. 기존 항목은 지우지 않는다.
+- 문서 간 내용이 겹치면 기획서(PRD)를 기준으로 한다.
