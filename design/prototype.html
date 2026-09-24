@@ -342,6 +342,8 @@
         <li><b>빛 지급 시점:</b> 3분 이상 걸으면 "밖 공기 어땠어요?"를 묻고, 답한 뒤에 빛이 들어옵니다. "사실 못 나갔어"를 고르면 빛 없이 따뜻한 대사만 나옵니다 (D-012).</li>
         <li><b>빛 방울:</b> 1분마다 반짝이고, 3분에 방울이 맺히는 순간을 크게 보여줍니다. 아래 점 10개가 걸은 분입니다.</li>
         <li><b>날개:</b> 머리 쪽에서 가슴(몸통 윗부분)으로 옮겼습니다.</li>
+        <li><b>산책 중 화면:</b> 반딧불이 없이 빛 방울만 가운데에 크게 보여줍니다. 반딧불이는 결과 화면에서 다시 나타나 방울을 받습니다 (D-014).</li>
+        <li><b>그만하기:</b> 확인 창이 떠 있는 동안 타이머와 빛 방울이 멈춥니다. [그만할래요]면 누른 시각으로 끝나고, [계속 걷기]면 실제 경과 시간으로 이어갑니다.</li>
         <li><b>그만하기 확인 대사:</b> 3분 전·후 5개씩 중에서 무작위로 나오고, 직전 문구는 다시 나오지 않습니다. 버튼 글자는 고정입니다.</li>
       </ul>
     </section>
@@ -467,18 +469,26 @@
 
   function startWalk() {
     hideOverlays();
-    S.walk = { start: performance.now(), stopAsked: false, ending: false, formedShown: false };
+    S.walk = { start: performance.now(), pausedAt: 0, stopAsked: false, ending: false, formedShown: false };
     S.firstRun = false;
     go("S3");
   }
-  const elapsedMin = (now) => S.walk ? ((now - S.walk.start) / 1000) * S.speed / 60 : 0;
+  // 확인 창이 떠 있는 동안은 [그만하기]를 누른 시각에 멈춰서 보여준다
+  const elapsedMin = (now) => {
+    if (!S.walk) return 0;
+    const t = S.walk.pausedAt ? Math.min(now, S.walk.pausedAt) : now;
+    return ((t - S.walk.start) / 1000) * S.speed / 60;
+  };
 
   function onStop() {
     if (!S.walk) return;
     const el = elapsedMin(performance.now());
     if (!S.walk.stopAsked) {
       S.walk.stopAsked = true;
-      showSheet({ line: pickStopLine(el), a: "계속 걷기", b: "그만할래요", onA: hideSheet, onB: () => { hideSheet(); endNow(); } });
+      S.walk.pausedAt = performance.now();
+      // 계속 걷기: 창을 보는 동안에도 걸었을 수 있으니 실제 경과 시간으로 이어간다
+      const resume = () => { hideSheet(); if (S.walk) S.walk.pausedAt = 0; };
+      showSheet({ line: pickStopLine(el), a: "계속 걷기", b: "그만할래요", onA: resume, onB: () => { hideSheet(); endNow(); } });
     } else {
       endNow();
     }
@@ -583,6 +593,8 @@
   $("#pWalk").addEventListener("click", () => { hideOverlays(); S.s4 = null; if (S.screen !== "S1") go("S1"); onGo(); });
   $("#pSkip").addEventListener("click", () => {
     if (!S.walk) return;
+    hideSheet();
+    S.walk.pausedAt = 0;
     S.walk.start = performance.now() - (10 * 60 / S.speed) * 1000;
   });
   $("#pRemind").addEventListener("click", () => {
@@ -615,6 +627,7 @@
         const el = elapsedMin(performance.now());
         S.speed = Number(v);
         S.walk.start = performance.now() - (el * 60 / S.speed) * 1000;
+        if (S.walk.pausedAt) S.walk.pausedAt = performance.now();
       } else {
         S[key] = key === "speed" ? Number(v) : v;
       }
@@ -791,9 +804,10 @@
       ctx.fill();
     }
   }
-  function drawRing(ctx, cx, cy, p, big, col) {
+  function drawRing(ctx, cx, cy, p, big, col, k = 1) {
     if (p <= 0 || p >= 1) return;
-    ellipse(ctx, cx, cy, (big ? 30 : 20) + p * (big ? 90 : 34), (big ? 30 : 20) + p * (big ? 90 : 34));
+    const r = ((big ? 30 : 20) + p * (big ? 90 : 34)) * k;
+    ellipse(ctx, cx, cy, r, r);
     ctx.lineWidth = big ? 3 : 2;
     ctx.strokeStyle = rgba(col.core, (1 - p) * (big ? 0.9 : 0.6));
     ctx.stroke();
@@ -829,8 +843,9 @@
 
   const cv = $("#scene");
   const ctx = cv.getContext("2d");
-  const POS = { S1: [0.40, 1.9], S3: [0.47, 1.35], S4: [0.40, 1.9], S5: [0.20, 1.25] };
-  const cur = { y: 0.40, s: 1.9 };
+  const POS = { S1: [0.40, 1.9], S3: [0.40, 1.9], S4: [0.40, 1.9], S5: [0.20, 1.25] };
+  const cur = { y: 0.40, s: 1.9, a: 1 };
+  const WALK_DROP_H = 96;
   const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
 
   function frame(now) {
@@ -848,6 +863,8 @@
     const k = reduce ? 1 : 0.08;
     cur.y += (target[0] - cur.y) * k;
     cur.s += (target[1] - cur.s) * k;
+    // 산책 중에는 반딧불이를 숨기고 빛 방울만 보여준다. S4에서 다시 나타난다
+    cur.a += ((S.screen === "S3" ? 0 : 1) - cur.a) * (reduce ? 1 : 0.1);
 
     // displayed light count
     let flash = 1, flight = null, fade = 1;
@@ -868,7 +885,11 @@
     const s = cur.s * (1 + 0.14 * (stage - 1));
     const bob = reduce ? 0 : Math.sin(t * 1.4) * 4;
     const x = W / 2, y = H * cur.y + bob;
-    drawFirefly(ctx, x, y, s, glowOf(S.disp), stage, t, col, flash);
+    if (cur.a > 0.01) {
+      ctx.globalAlpha = cur.a;
+      drawFirefly(ctx, x, y, s, glowOf(S.disp), stage, t, col, flash);
+      ctx.globalAlpha = 1;
+    }
 
     const dropTop = H * cur.y + 50 * cur.s;
     if (S.screen === "S3" && S.walk) {
@@ -880,9 +901,10 @@
       const big = minute === 3;
       const dur = big ? 1.6 : 0.9;
       const pulse = minute >= 1 && minute < 10 && !reduce && since < dur ? 1 - since / dur : 0;
-      drawDrop(ctx, x, dropTop, DROP_H, fill, col, big ? pulse * 1.8 : pulse);
-      drawRing(ctx, x, dropTop + DROP_H * 0.65, pulse ? 1 - pulse : 0, big, col);
-      drawMinuteDots(ctx, x, dropTop + DROP_H + 22, el, col);
+      const wTop = H * 0.44 - WALK_DROP_H * 0.65;
+      drawDrop(ctx, x, wTop, WALK_DROP_H, fill, col, big ? pulse * 1.8 : pulse);
+      drawRing(ctx, x, H * 0.44, pulse ? 1 - pulse : 0, big, col, WALK_DROP_H / 50);
+      drawMinuteDots(ctx, x, wTop + WALK_DROP_H + 30, el, col);
       if (el >= 3 && !S.walk.formedShown) { S.walk.formedShown = true; toast("빛 방울이 맺혔어요!"); }
       const rem = Math.max(0, 10 - el);
       const secs = Math.ceil(rem * 60);
