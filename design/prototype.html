@@ -27,6 +27,7 @@
     color: var(--text);
     font: 15px/1.6 "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     padding-inline: 16px;
+    word-break: keep-all;
   }
   button, select, input { font: inherit; }
   button:focus-visible, select:focus-visible, input:focus-visible, [role="button"]:focus-visible {
@@ -73,7 +74,7 @@
   .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 8px var(--glow); margin-right: 7px; vertical-align: 1px; }
   .speaker { font-size: 12px; color: var(--muted); letter-spacing: .06em; margin-bottom: 4px; }
-  .line { font-family: "Gowun Batang", serif; font-size: 21px; line-height: 1.5; margin: 0; text-wrap: balance; }
+  .line { font-family: "Gowun Batang", serif; font-size: 21px; line-height: 1.5; margin: 0; }
   .line.sm { font-size: 18px; }
   .sub { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
   .intro { font-size: 14px; color: var(--muted); margin: 0 0 4px; }
@@ -96,7 +97,7 @@
   .walk-label { font-size: 13px; color: var(--muted); }
   .timer { font-size: 68px; font-weight: 300; line-height: 1.05; letter-spacing: -.02em; color: #FFFFFF; font-variant-numeric: tabular-nums; }
   .timer-sub { font-size: 13px; color: var(--muted); }
-  .hint { font-family: "Gowun Batang", serif; font-size: 18px; margin: 0; text-wrap: balance; }
+  .hint { font-family: "Gowun Batang", serif; font-size: 18px; margin: 0; }
   .stop { align-self: center; margin-top: 12px; padding: 10px 18px; font-size: 14px; }
 
   .ask { font-size: 15px; margin: 18px 0 0; }
@@ -469,7 +470,7 @@
 
   function startWalk() {
     hideOverlays();
-    S.walk = { start: performance.now(), pausedAt: 0, stopAsked: false, ending: false, formedShown: false };
+    S.walk = { start: performance.now(), pausedAt: 0, stopAsked: false, ending: false };
     S.firstRun = false;
     go("S3");
   }
@@ -565,6 +566,8 @@
       delay = 2600;
     } else {
       setResult(fb === "fresh" ? "상쾌했다니 다행이에요!" : "나와준 것만으로도 좋아요.", "반딧불이가 신났어요.");
+      s4.dance = !reduce;
+      delay = s4.dance ? 2200 : 500;
     }
     $("#askWrap").hidden = true;
     $("#homeWrap").hidden = false;
@@ -843,7 +846,7 @@
 
   const cv = $("#scene");
   const ctx = cv.getContext("2d");
-  const POS = { S1: [0.40, 1.9], S3: [0.40, 1.9], S4: [0.40, 1.9], S5: [0.20, 1.25] };
+  const POS = { S1: [0.40, 1.9], S3: [0.40, 1.9], S4: [0.27, 1.7], S5: [0.20, 1.25] };
   const cur = { y: 0.40, s: 1.9, a: 1 };
   const WALK_DROP_H = 96;
   const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
@@ -884,7 +887,17 @@
     const stage = stageOf(Math.floor(S.disp + 0.001));
     const s = cur.s * (1 + 0.14 * (stage - 1));
     const bob = reduce ? 0 : Math.sin(t * 1.4) * 4;
-    const x = W / 2, y = H * cur.y + bob;
+    let x = W / 2, y = H * cur.y + bob;
+    // 신난 반딧불이: 8자를 그리며 날아다니다 제자리로 (2.8초)
+    if (S.screen === "S4" && S.s4 && S.s4.dance) {
+      const p = (now - S.s4.t0) / 1000;
+      if (p < 2.8) {
+        const env = Math.sin(Math.PI * p / 2.8);
+        x += Math.sin(p * Math.PI * 2 / 1.4) * W * 0.26 * env;
+        y += Math.sin(p * Math.PI * 4 / 1.4) * 34 * env;
+        flash = 1 + 0.5 * env;
+      }
+    }
     if (cur.a > 0.01) {
       ctx.globalAlpha = cur.a;
       drawFirefly(ctx, x, y, s, glowOf(S.disp), stage, t, col, flash);
@@ -905,7 +918,6 @@
       drawDrop(ctx, x, wTop, WALK_DROP_H, fill, col, big ? pulse * 1.8 : pulse);
       drawRing(ctx, x, H * 0.44, pulse ? 1 - pulse : 0, big, col, WALK_DROP_H / 50);
       drawMinuteDots(ctx, x, wTop + WALK_DROP_H + 30, el, col);
-      if (el >= 3 && !S.walk.formedShown) { S.walk.formedShown = true; toast("빛 방울이 맺혔어요!"); }
       const rem = Math.max(0, 10 - el);
       const secs = Math.ceil(rem * 60);
       $("#timer").textContent = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
