@@ -95,7 +95,7 @@
   .linkbtn.x { color: var(--muted); font-weight: 400; }
 
   .walk-label { font-size: 13px; color: var(--muted); }
-  .timer { font-size: 68px; font-weight: 300; line-height: 1.05; letter-spacing: -.02em; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .timer { font-size: 68px; font-weight: 500; line-height: 1.05; letter-spacing: -.02em; color: #FFFFFF; font-variant-numeric: tabular-nums; }
   .timer-sub { font-size: 13px; color: var(--muted); }
   .hint { font-family: "Gowun Batang", serif; font-size: 18px; margin: 0; }
   .stop { align-self: center; margin-top: 12px; padding: 10px 18px; font-size: 14px; }
@@ -343,6 +343,7 @@
         <li><b>빛 지급 시점:</b> 3분 이상 걸으면 "밖 공기 어땠어요?"를 묻고, 답한 뒤에 빛이 들어옵니다. "사실 못 나갔어"를 고르면 빛 없이 따뜻한 대사만 나옵니다 (D-012).</li>
         <li><b>빛 방울:</b> 1분마다 반짝이고, 3분에 방울이 맺히는 순간을 크게 보여줍니다. 아래 점 10개가 걸은 분입니다.</li>
         <li><b>날개:</b> 머리 쪽에서 가슴(몸통 윗부분)으로 옮겼습니다.</li>
+        <li><b>반딧불이 터치:</b> 홈과 결과 화면에서 반딧불이를 누르면 통통 뜁니다. 같은 날 추가 산책에 답했을 때도 3번 뜁니다. 보상은 없습니다 (D-015).</li>
         <li><b>산책 중 화면:</b> 반딧불이 없이 빛 방울만 가운데에 크게 보여줍니다. 반딧불이는 결과 화면에서 다시 나타나 방울을 받습니다 (D-014).</li>
         <li><b>그만하기:</b> 확인 창이 떠 있는 동안 타이머와 빛 방울이 멈춥니다. [그만할래요]면 누른 시각으로 끝나고, [계속 걷기]면 실제 경과 시간으로 이어갑니다.</li>
         <li><b>그만하기 확인 대사:</b> 3분 전·후 5개씩 중에서 무작위로 나오고, 직전 문구는 다시 나오지 않습니다. 버튼 글자는 고정입니다.</li>
@@ -566,8 +567,8 @@
       delay = 2600;
     } else {
       setResult(fb === "fresh" ? "상쾌했다니 다행이에요!" : "나와준 것만으로도 좋아요.", "반딧불이가 신났어요.");
-      s4.dance = !reduce;
-      delay = s4.dance ? 2200 : 500;
+      hop(3);
+      delay = 1900;
     }
     $("#askWrap").hidden = true;
     $("#homeWrap").hidden = false;
@@ -844,6 +845,19 @@
     }
   }
 
+  // 반딧불이 터치 반응 (홈, 결과 화면). 보상은 없고 반응만 한다. 앱에서는 firefly_tap 이벤트를 남긴다
+  const HOP_SEC = 0.55;
+  let hopState = null, ffPos = null;
+  function hop(n) { hopState = { t0: performance.now(), n }; }
+  $("#phone").addEventListener("click", (e) => {
+    if (!ffPos || !(S.screen === "S1" || S.screen === "S4") || hopState) return;
+    if (e.target.closest("button, select, input, .banner, .scrim")) return;
+    if (S.s4 && S.s4.gained && performance.now() - S.s4.t0 < 3000) return;
+    const r = $("#phone").getBoundingClientRect();
+    const dx = e.clientX - r.left - ffPos.x, dy = e.clientY - r.top - ffPos.y;
+    if (Math.hypot(dx, dy) < 44 * ffPos.s) hop(2);
+  });
+
   const cv = $("#scene");
   const ctx = cv.getContext("2d");
   const POS = { S1: [0.40, 1.9], S3: [0.40, 1.9], S4: [0.27, 1.7], S5: [0.20, 1.25] };
@@ -888,16 +902,17 @@
     const s = cur.s * (1 + 0.14 * (stage - 1));
     const bob = reduce ? 0 : Math.sin(t * 1.4) * 4;
     let x = W / 2, y = H * cur.y + bob;
-    // 신난 반딧불이: 8자를 그리며 날아다니다 제자리로 (2.8초)
-    if (S.screen === "S4" && S.s4 && S.s4.dance) {
-      const p = (now - S.s4.t0) / 1000;
-      if (p < 2.8) {
-        const env = Math.sin(Math.PI * p / 2.8);
-        x += Math.sin(p * Math.PI * 2 / 1.4) * W * 0.26 * env;
-        y += Math.sin(p * Math.PI * 4 / 1.4) * 34 * env;
-        flash = 1 + 0.5 * env;
-      }
+    // 신난 반딧불이: 제자리에서 위로 통통 뛰고, 뛸 때마다 반짝인다
+    if (hopState && (S.screen === "S1" || S.screen === "S4")) {
+      const p = (now - hopState.t0) / 1000;
+      if (p < hopState.n * HOP_SEC) {
+        const h = Math.abs(Math.sin(p * Math.PI / HOP_SEC));
+        const fall = 1 - 0.35 * p / (hopState.n * HOP_SEC);
+        if (!reduce) y -= h * 38 * fall;
+        flash = Math.max(flash, 1 + 0.6 * h);
+      } else hopState = null;
     }
+    ffPos = { x, y, s };
     if (cur.a > 0.01) {
       ctx.globalAlpha = cur.a;
       drawFirefly(ctx, x, y, s, glowOf(S.disp), stage, t, col, flash);
