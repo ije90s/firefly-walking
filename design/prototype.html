@@ -169,7 +169,7 @@
 
 <header class="top">
   <h1>반딧불이 산책 프로토타입</h1>
-  <p>기획서 v1.1의 S1~S5 흐름을 직접 눌러볼 수 있는 시안입니다. 오른쪽 조절판에서 빛 개수, 빛 색, 밝기 곡선을 바꿔 보며 정하세요. 반딧불이는 코드로 그린 캐릭터이고, 성장은 4단계입니다.</p>
+  <p>기획서 v1.2의 S1~S5 흐름을 직접 눌러볼 수 있는 시안입니다. 다크 테마, 연두빛 노랑 빛, "초반에 크게" 밝기 곡선으로 확정했습니다. 빛은 "밖 공기 어땠어요?"에 답한 뒤에 들어옵니다.</p>
 </header>
 
 <main class="layout">
@@ -318,22 +318,6 @@
       <p class="help">빛 개수별 밝기 비교입니다. 빛 3, 10, 30개에서 모습이 바뀝니다.</p>
     </section>
 
-    <section class="group">
-      <h2>빛 색</h2>
-      <div class="row" data-seg="color">
-        <button class="pbtn" data-val="lime">연두빛 노랑</button>
-        <button class="pbtn" data-val="amber">호박색</button>
-      </div>
-    </section>
-
-    <section class="group">
-      <h2>밝기 곡선</h2>
-      <div class="row" data-seg="curve">
-        <button class="pbtn" data-val="log">초반에 크게</button>
-        <button class="pbtn" data-val="linear">일정하게</button>
-      </div>
-      <p class="help">초반에 크게: 빛 1~3개 사이 변화가 뚜렷하고 뒤로 갈수록 완만합니다. 일정하게: 빛 30개까지 같은 폭으로 밝아집니다.</p>
-    </section>
 
     <section class="group">
       <h2>산책 시간</h2>
@@ -355,9 +339,10 @@
     <section class="group">
       <h2>확인할 점</h2>
       <ul class="notes">
-        <li><b>성장 단계:</b> 4단계로 확정했습니다. 처음 모습(빛 0~2), 빛 3·10·30개에서 모습이 바뀝니다.</li>
-        <li><b>그만하기 확인 문구:</b> 3분 전에는 "빛 방울까지 N분", 3분 뒤에는 "10분까지 N분"으로 나눴습니다. 기획서에는 한 가지 문구만 있습니다.</li>
-        <li><b>밝기 곡선:</b> 기본값은 "초반에 크게"입니다. 빛 1개와 3개의 차이를 두 곡선에서 비교해 보세요.</li>
+        <li><b>빛 지급 시점:</b> 3분 이상 걸으면 "밖 공기 어땠어요?"를 묻고, 답한 뒤에 빛이 들어옵니다. "사실 못 나갔어"를 고르면 빛 없이 따뜻한 대사만 나옵니다 (D-012).</li>
+        <li><b>빛 방울:</b> 1분마다 반짝이고, 3분에 방울이 맺히는 순간을 크게 보여줍니다. 아래 점 10개가 걸은 분입니다.</li>
+        <li><b>날개:</b> 머리 쪽에서 가슴(몸통 윗부분)으로 옮겼습니다.</li>
+        <li><b>그만하기 확인 대사:</b> 3분 전·후 5개씩 중에서 무작위로 나오고, 직전 문구는 다시 나오지 않습니다. 버튼 글자는 고정입니다.</li>
       </ul>
     </section>
   </div>
@@ -368,10 +353,8 @@
   const $ = (s) => document.querySelector(s);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const COLORS = {
-    lime:  { mid: "#D8F26A", ink: "#1A2204", rgb: [216, 242, 106], core: [246, 255, 214] },
-    amber: { mid: "#FFB85C", ink: "#2A1702", rgb: [255, 184, 92],  core: [255, 243, 219] },
-  };
+  const COL = { rgb: [216, 242, 106], core: [246, 255, 214] }; // #D8F26A 연두빛 노랑 (D-011)
+  const DROP_H = 50;
   const STAGE_AT = [0, 3, 10, 30];
   const PRESETS = {
     first:  { lights: 0,  today: false, firstRun: true,  firstDone: false, notif: "unknown" },
@@ -379,19 +362,42 @@
     walked: { lights: 5,  today: true,  firstRun: false, firstDone: true,  notif: "granted" },
     day30:  { lights: 30, today: false, firstRun: false, firstDone: true,  notif: "granted" },
   };
+  // [그만하기] 확인 대사: 3분 전·후 5개씩, 직전 문구는 다시 뽑지 않음. 버튼 글자는 고정
+  const STOP_LINES = {
+    before: [
+      "{N}분만 더 걸으면 빛 방울이 맺혀요.",
+      "빛 방울이 맺히기까지 {N}분 남았어요. 조금만 더 가볼까요?",
+      "저 아직 바깥 구경 중이에요. {N}분만 더요!",
+      "같이 걸으니까 좋아요. {N}분만 더 가요.",
+      "조금만 더 가면 빛 방울이 생겨요. 같이 가볼까요?",
+    ],
+    after: [
+      "빛 방울은 벌써 맺혔어요. {N}분 더 걸으면 가득 차요.",
+      "여기까지도 충분히 잘했어요. {N}분만 더 가볼까요?",
+      "오늘도 나와줘서 고마워요. {N}분만 더 같이 걸어요.",
+      "제 빛이 점점 차오르고 있어요. {N}분만 더요!",
+      "그만해도 괜찮아요. 그래도 {N}분만 더 걸어볼래요?",
+    ],
+  };
+  let lastStopLine = "";
+  function pickStopLine(el) {
+    const pool = (el < 3 ? STOP_LINES.before : STOP_LINES.after).filter((l) => l !== lastStopLine);
+    lastStopLine = pool[Math.floor(Math.random() * pool.length)];
+    return lastStopLine.replace("{N}", Math.max(1, Math.ceil((el < 3 ? 3 : 10) - el)));
+  }
   const HOME_LINES = ["10분만 같이 걸을래요?", "바깥 공기가 궁금해요. 10분만 나가볼까요?", "신발만 신어볼까요? 10분이면 충분해요."];
 
   const S = {
     screen: "S1", lights: 4, disp: 4, today: false, firstRun: false, firstDone: true,
-    notif: "granted", color: "lime", curve: "log", speed: 60,
+    notif: "granted", speed: 60,
     walk: null, s4: null, denyDismissed: false, preset: "day4",
   };
 
   const stageOf = (n) => (n < 3 ? 1 : n < 10 ? 2 : n < 30 ? 3 : 4);
-  function glowOf(n, curve = S.curve) {
+  // 초반에 크게 (D-011): 빛 1개 0.31, 3개 0.49, 10개 0.74, 30개 1.0
+  function glowOf(n) {
     if (n <= 0) return 0.06;
-    const c = Math.min(n, 30);
-    return curve === "log" ? 0.14 + 0.86 * Math.log(1 + c) / Math.log(31) : 0.1 + 0.9 * c / 30;
+    return 0.14 + 0.86 * Math.log(1 + Math.min(n, 30)) / Math.log(31);
   }
   const nextAt = (n) => STAGE_AT.find((t) => t > n);
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
@@ -461,7 +467,7 @@
 
   function startWalk() {
     hideOverlays();
-    S.walk = { start: performance.now(), stopAsked: false, ending: false };
+    S.walk = { start: performance.now(), stopAsked: false, ending: false, formedShown: false };
     S.firstRun = false;
     go("S3");
   }
@@ -472,10 +478,7 @@
     const el = elapsedMin(performance.now());
     if (!S.walk.stopAsked) {
       S.walk.stopAsked = true;
-      const line = el < 3
-        ? `${Math.max(1, Math.ceil(3 - el))}분만 더 걸으면 빛 방울이 맺혀요`
-        : `${Math.max(1, Math.ceil(10 - el))}분 남았어요. 조금만 더 걸어볼까요?`;
-      showSheet({ line, a: "계속 걷기", b: "그만할래요", onA: hideSheet, onB: () => { hideSheet(); endNow(); } });
+      showSheet({ line: pickStopLine(el), a: "계속 걷기", b: "그만할래요", onA: hideSheet, onB: () => { hideSheet(); endNow(); } });
     } else {
       endNow();
     }
@@ -497,41 +500,78 @@
   }
 
   let revealTimer = 0;
+  function reveal(delay) {
+    $("#rMore").classList.add("off");
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(() => $("#rMore").classList.remove("off"), reduce ? 0 : delay);
+  }
+  function setResult(line, sub) {
+    $("#rLine").textContent = line;
+    $("#rSub").textContent = sub;
+  }
+
+  // 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012)
   function enterS4(mode, m) {
     hideOverlays();
     S.walk = null;
-    const gained = m >= 3 && !S.today;
-    const from = S.lights;
-    if (gained) { S.lights += 1; S.today = true; }
-    else S.disp = S.lights;
-    S.s4 = { mode, m, gained, from, t0: performance.now(), fill: mode === "complete" ? 1 : Math.min(m / 10, 1) };
+    const asks = m >= 3;
+    S.disp = S.lights;
+    S.s4 = {
+      mode, m, asks, canGain: asks && !S.today, gained: false, answer: null,
+      from: S.lights, t0: 0, fill: mode === "complete" ? 1 : Math.min(m / 10, 1),
+      next: mode === "complete" ? "S5" : "S1",
+    };
 
-    let line, sub;
-    if (mode === "complete") {
-      line = gained ? "10분 다 걸었어요!" : "오늘 또 나왔네요!";
-      sub = gained ? "오늘의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요." : "반딧불이가 신났어요. 오늘의 빛은 이미 모았어요.";
-    } else if (m >= 3) {
-      line = `${m}분 걸었어요!`;
-      sub = gained ? "오늘의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요." : "오늘 또 나와줘서 반딧불이가 신났어요.";
+    if (!asks) {
+      setResult("잠깐 바람 쐰 것도 좋았어요.", "빛 방울은 3분부터 맺혀요. 다음엔 조금만 더 걸어봐요.");
+    } else if (S.s4.canGain) {
+      setResult(mode === "complete" ? "10분 다 걸었어요!" : `${m}분 걸었어요!`,
+        mode === "complete" ? "빛 방울이 가득 찼어요." : "빛 방울이 맺혔어요.");
     } else {
-      line = "잠깐 바람 쐰 것도 좋았어요.";
-      sub = "빛 방울은 3분부터 맺혀요. 다음엔 조금만 더 걸어봐요.";
+      setResult("오늘 또 나왔네요!", "오늘의 빛은 이미 모았어요.");
     }
-    $("#rLine").textContent = line;
-    $("#rSub").textContent = sub;
-    $("#askWrap").hidden = mode !== "complete";
-    $("#homeWrap").hidden = mode === "complete";
-    $("#rMore").classList.add("off");
-    clearTimeout(revealTimer);
-    revealTimer = setTimeout(() => $("#rMore").classList.remove("off"), reduce ? 0 : gained ? 2600 : 700);
+    $("#askWrap").hidden = !asks;
+    $("#homeWrap").hidden = asks;
+    $("#rHome").textContent = "홈으로";
+    reveal(700);
     go("S4");
+  }
+
+  function onAnswer(fb) {
+    const s4 = S.s4;
+    if (!s4 || s4.answer) return;
+    s4.answer = fb;
+    s4.t0 = performance.now();
+    let delay = 500;
+    if (fb === "notout") {
+      s4.next = "S1";
+      setResult("알려줘서 고마워요.", "빛 방울은 밖에 나간 날 맺혀요. 다음엔 같이 나가봐요.");
+    } else if (s4.canGain) {
+      s4.gained = true;
+      S.lights += 1;
+      S.today = true;
+      setResult(fb === "fresh" ? "상쾌했다니 다행이에요!" : "나와준 것만으로도 좋아요.",
+        "오늘의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요.");
+      delay = 2600;
+    } else {
+      setResult(fb === "fresh" ? "상쾌했다니 다행이에요!" : "나와준 것만으로도 좋아요.", "반딧불이가 신났어요.");
+    }
+    $("#askWrap").hidden = true;
+    $("#homeWrap").hidden = false;
+    $("#rHome").textContent = s4.next === "S5" ? "계속" : "홈으로";
+    reveal(delay);
+    render();
   }
 
   $("#goBtn").addEventListener("click", onGo);
   $("#laterBtn").addEventListener("click", () => toast("30분 뒤에 다시 부를게요"));
   $("#stopBtn").addEventListener("click", onStop);
-  $("#rHome").addEventListener("click", () => { S.s4 = null; go("S1"); });
-  document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { S.s4 = null; go("S5"); }));
+  $("#rHome").addEventListener("click", () => {
+    const next = S.s4 && S.s4.answer ? S.s4.next : "S1";
+    S.s4 = null;
+    go(next);
+  });
+  document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => onAnswer(c.dataset.fb)));
   $("#remYes").addEventListener("click", () => { S.firstDone = true; toast(`내일 ${$("#remTime").value}에 부를게요`); go("S1"); });
   $("#remNo").addEventListener("click", () => { S.firstDone = true; go("S1"); });
   $("#s5Home").addEventListener("click", () => go("S1"));
@@ -578,17 +618,9 @@
       } else {
         S[key] = key === "speed" ? Number(v) : v;
       }
-      if (key === "color") applyColor();
-      if (key === "color" || key === "curve") drawStrip();
       render();
     });
   });
-
-  function applyColor() {
-    const c = COLORS[S.color];
-    document.documentElement.style.setProperty("--glow", c.mid);
-    document.documentElement.style.setProperty("--glow-ink", c.ink);
-  }
 
   function render() {
     const n = S.lights;
@@ -650,14 +682,15 @@
     ctx.fillStyle = "rgba(200,214,255,0.14)";
     ctx.strokeStyle = "rgba(200,214,255,0.32)";
     ctx.lineWidth = 1;
+    // 날개는 가슴(y - 4s)에서 뻗어 나와 배 쪽으로 기운다
     if (stage === 1) {
-      for (const d of [-1, 1]) { ellipse(ctx, x + d * 6 * s, y - 6 * s, 3.5 * s, 2.4 * s, d * 0.6); ctx.fill(); ctx.stroke(); }
+      for (const d of [-1, 1]) { ellipse(ctx, x + d * 6.5 * s, y - 2 * s, 3.5 * s, 2.4 * s, d * 0.6); ctx.fill(); ctx.stroke(); }
     } else {
       const w = stage >= 3 ? 1.35 : 1;
       for (const d of [-1, 1]) {
-        ellipse(ctx, x + d * 10 * s * w, y - 8 * s, 11 * s * w, 5.5 * s * w, d * (0.5 + flap));
+        ellipse(ctx, x + d * 10 * s * w, y - 1 * s, 11 * s * w, 5.5 * s * w, d * (0.45 + flap));
         ctx.fill(); ctx.stroke();
-        if (stage >= 3) { ellipse(ctx, x + d * 8 * s, y - 1 * s, 7 * s, 3.5 * s, d * (0.9 + flap)); ctx.fill(); ctx.stroke(); }
+        if (stage >= 3) { ellipse(ctx, x + d * 8.5 * s, y + 5 * s, 7 * s, 3.5 * s, d * (0.9 + flap)); ctx.fill(); ctx.stroke(); }
       }
     }
 
@@ -718,15 +751,15 @@
     ctx.bezierCurveTo(cx - w * 0.55, top + h * 0.5, cx - w * 0.15, top + h * 0.25, cx, top);
     ctx.closePath();
   }
-  function drawDrop(ctx, cx, top, h, fill, col) {
+  function drawDrop(ctx, cx, top, h, fill, col, pulse = 0) {
     const formed = fill >= 0.3;
-    if (formed) {
-      const gr = ctx.createRadialGradient(cx, top + h * 0.65, 0, cx, top + h * 0.65, h * 1.6);
-      gr.addColorStop(0, rgba(col.rgb, 0.25 * fill + 0.1));
-      gr.addColorStop(1, rgba(col.rgb, 0));
-      ctx.fillStyle = gr;
-      ctx.fillRect(cx - h * 1.6, top + h * 0.65 - h * 1.6, h * 3.2, h * 3.2);
-    }
+    const cy = top + h * 0.65;
+    const gR = h * (formed ? 2.2 : 1.4) * (1 + 0.25 * pulse);
+    const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, gR);
+    gr.addColorStop(0, rgba(col.rgb, (formed ? 0.3 + 0.35 * fill : 0.12 + 0.3 * fill) + 0.35 * pulse));
+    gr.addColorStop(1, rgba(col.rgb, 0));
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - gR, cy - gR, gR * 2, gR * 2);
     ctx.save();
     dropPath(ctx, cx, top, h);
     ctx.fillStyle = "rgba(255,255,255,0.04)";
@@ -740,11 +773,30 @@
     ctx.fillRect(cx - h, fy, h * 2, h);
     ctx.restore();
     dropPath(ctx, cx, top, h);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = formed ? rgba(col.rgb, 0.9) : "rgba(156,165,193,0.55)";
+    ctx.lineWidth = formed ? 2 : 1.5;
+    ctx.strokeStyle = formed ? rgba(col.rgb, 0.95) : "rgba(200,208,230,0.7)";
     ctx.setLineDash(formed ? [] : [3, 3]);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  // 걸은 분 표시: 점 10개, 3분째 점은 조금 크게
+  function drawMinuteDots(ctx, cx, y, el, col) {
+    const gap = 13;
+    for (let i = 0; i < 10; i++) {
+      const on = el >= i + 1;
+      const r = i === 2 ? 3.6 : 2.6;
+      ellipse(ctx, cx + (i - 4.5) * gap, y, r, r);
+      ctx.fillStyle = on ? rgba(col.rgb, 0.95) : "rgba(200,208,230,0.22)";
+      ctx.fill();
+    }
+  }
+  function drawRing(ctx, cx, cy, p, big, col) {
+    if (p <= 0 || p >= 1) return;
+    ellipse(ctx, cx, cy, (big ? 30 : 20) + p * (big ? 90 : 34), (big ? 30 : 20) + p * (big ? 90 : 34));
+    ctx.lineWidth = big ? 3 : 2;
+    ctx.strokeStyle = rgba(col.core, (1 - p) * (big ? 0.9 : 0.6));
+    ctx.stroke();
   }
 
   // background stars (fixed seed)
@@ -788,7 +840,7 @@
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const W = r.width, H = r.height, t = now / 1000;
-    const col = COLORS[S.color];
+    const col = COL;
 
     drawBg(ctx, W, H, t);
 
@@ -798,7 +850,10 @@
     cur.s += (target[1] - cur.s) * k;
 
     // displayed light count
-    let flash = 1, flight = null;
+    let flash = 1, flight = null, fade = 1;
+    if (S.screen === "S4" && S.s4 && S.s4.answer === "notout") {
+      fade = reduce ? 0 : Math.max(0, 1 - (now - S.s4.t0) / 900);
+    }
     if (S.screen === "S4" && S.s4 && S.s4.gained) {
       const p = reduce ? 9 : (now - S.s4.t0) / 1000;
       if (p < 1.2) { S.disp = S.s4.from; flight = ease(p / 1.2); }
@@ -819,7 +874,16 @@
     if (S.screen === "S3" && S.walk) {
       const el = elapsedMin(now);
       const fill = Math.min(el / 10, 1);
-      drawDrop(ctx, x, dropTop, 36, fill, col);
+      // 1분마다 반짝, 3분에 방울이 맺히는 순간은 크게
+      const minute = Math.floor(el);
+      const since = (el - minute) * 60 / S.speed; // 실제 초
+      const big = minute === 3;
+      const dur = big ? 1.6 : 0.9;
+      const pulse = minute >= 1 && minute < 10 && !reduce && since < dur ? 1 - since / dur : 0;
+      drawDrop(ctx, x, dropTop, DROP_H, fill, col, big ? pulse * 1.8 : pulse);
+      drawRing(ctx, x, dropTop + DROP_H * 0.65, pulse ? 1 - pulse : 0, big, col);
+      drawMinuteDots(ctx, x, dropTop + DROP_H + 22, el, col);
+      if (el >= 3 && !S.walk.formedShown) { S.walk.formedShown = true; toast("빛 방울이 맺혔어요!"); }
       const rem = Math.max(0, 10 - el);
       const secs = Math.ceil(rem * 60);
       $("#timer").textContent = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
@@ -830,8 +894,13 @@
     }
     if (flight !== null) {
       const fy = dropTop + (y + 8 * s - dropTop) * flight;
-      const size = 36 * (1 - 0.7 * flight);
+      const size = DROP_H * (1 - 0.7 * flight);
       drawDrop(ctx, x, fy - size * 0.2, size, S.s4.fill, col);
+    } else if (S.screen === "S4" && S.s4 && S.s4.asks && !S.s4.gained && fade > 0 && (S.s4.canGain || S.s4.answer === "notout")) {
+      // 답하기 전: 모은 빛 방울이 반딧불이 아래에서 기다린다
+      ctx.globalAlpha = fade;
+      drawDrop(ctx, x, dropTop, DROP_H, S.s4.fill, col);
+      ctx.globalAlpha = 1;
     }
 
     requestAnimationFrame(frame);
@@ -843,7 +912,7 @@
     if (!wrap.children.length) {
       wrap.innerHTML = ns.map((n) => `<figure><canvas width="144" height="144" data-n="${n}"></canvas>빛 ${n}</figure>`).join("");
     }
-    const col = COLORS[S.color];
+    const col = COL;
     wrap.querySelectorAll("canvas").forEach((c) => {
       const n = Number(c.dataset.n);
       const g = c.getContext("2d");
@@ -855,7 +924,6 @@
     });
   }
 
-  applyColor();
   drawStrip();
   go("S1");
   requestAnimationFrame(frame);
