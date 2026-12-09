@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 초안 (화면 디자인 중) |
-| 기준 문서 | [product-requirements.md](product-requirements.md) v1.8 · [user-flow.md](user-flow.md) |
+| 기준 문서 | [product-requirements.md](product-requirements.md) v1.9 · [user-flow.md](user-flow.md) |
 | 최종 수정 | 2026-12-09 |
 
 화면 디자인을 진행하면서 이 문서를 채운다. 디자인 산출물은 `design/`에 둔다.
