@@ -109,9 +109,10 @@
   .count { font-family: "Gowun Batang", serif; font-size: 40px; font-weight: 700; line-height: 1.2; }
   .bar { height: 6px; background: rgba(255, 255, 255, .09); border-radius: 3px; overflow: hidden; margin-top: 12px; }
   .bar i { display: block; height: 100%; background: var(--glow); border-radius: 3px; transition: width .6s ease; }
-  .card { background: rgba(255, 255, 255, .05); border-radius: 18px; padding: 16px; margin-top: 18px; }
-  .card label { display: block; font-size: 13px; color: var(--muted); margin-top: 10px; }
-  .card select { margin-top: 4px; width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+  .remrow { display: flex; justify-content: flex-end; margin-top: 2px; }
+  .linkbtn.rem { color: var(--muted); font-weight: 500; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sheet label { display: block; font-size: 13px; color: var(--muted); margin-top: 12px; }
+  .sheet select { margin-top: 4px; width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
 
   .scrim { position: absolute; inset: 0; z-index: 5; background: rgba(5, 8, 18, .6); display: flex; align-items: flex-end; }
   .scrim.center { align-items: center; justify-content: center; padding: 24px; }
@@ -169,7 +170,7 @@
 
 <header class="top">
   <h1>반딧불이 산책 프로토타입</h1>
-  <p>기획서 v1.5의 S1~S5 흐름을 직접 눌러볼 수 있는 시안입니다. 다크 테마, 연두빛 노랑 빛, "초반에 크게" 밝기 곡선으로 확정했습니다. 빛은 "밖 공기 어땠어요?"에 답한 뒤에 들어옵니다.</p>
+  <p>기획서 v1.8의 S1~S5 흐름을 직접 눌러볼 수 있는 시안입니다. 다크 테마, 연두빛 노랑 빛, "초반에 크게" 밝기 곡선으로 확정했습니다. 빛은 "밖 공기 어땠어요?"에 답한 뒤에 들어옵니다. 매일 리마인드는 알림 권한을 허용하면 켜지고, 홈 오른쪽 위에서 바꿀 수 있습니다.</p>
 </header>
 
 <main class="layout">
@@ -193,6 +194,7 @@
           <span><span class="dot"></span><b id="hLights">빛 4</b></span>
           <span id="hNext"></span>
         </div>
+        <div class="remrow"><button class="linkbtn rem" id="remBtn">매일 12:30</button></div>
         <div class="deny" id="denyBanner" hidden>
           <span>알림을 켜면 반딧불이가 부를 수 있어요</span>
           <button class="linkbtn" id="denyOn">켜기</button>
@@ -245,17 +247,6 @@
         <div class="count" id="cLights">빛 5개</div>
         <div class="bar"><i id="cBar"></i></div>
         <p class="sub" id="cNext"></p>
-        <div class="card" id="remCard" hidden>
-          <p class="line sm">내일 점심에도 불러줄까요?</p>
-          <label for="remTime">알림 시간</label>
-          <select id="remTime">
-            <option>11:30</option><option>12:00</option><option selected>12:30</option><option>13:00</option><option>13:30</option>
-          </select>
-          <div class="actions two">
-            <button class="btn btn-primary" id="remYes">좋아요</button>
-            <button class="btn btn-ghost" id="remNo">괜찮아요</button>
-          </div>
-        </div>
         <div class="spacer"></div>
         <div class="actions" id="s5HomeWrap"><button class="btn btn-quiet" id="s5Home">홈으로</button></div>
       </section>
@@ -269,6 +260,22 @@
           <div class="actions">
             <button class="btn btn-primary" id="shA"></button>
             <button class="btn btn-ghost" id="shB"></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 매일 리마인드 시트 (홈의 알림 시간 진입점, D-020) -->
+      <div class="scrim" id="remScrim" hidden>
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="remLine">
+          <div class="speaker">반딧불이</div>
+          <p class="line sm" id="remLine">매일 몇 시에 불러줄까요?</p>
+          <label for="remTime">알림 시간</label>
+          <select id="remTime">
+            <option>11:30</option><option>12:00</option><option selected>12:30</option><option>13:00</option><option>13:30</option>
+          </select>
+          <div class="actions two">
+            <button class="btn btn-primary" id="remSave">이 시간에 불러줘요</button>
+            <button class="btn btn-ghost" id="remOff"></button>
           </div>
         </div>
       </div>
@@ -338,6 +345,8 @@
     <section class="group">
       <h2>확인할 점</h2>
       <ul class="notes">
+        <li><b>매일 리마인드:</b> 처음 알림 권한을 물을 때 "매일 점심에도 불러줄게요"를 함께 안내하고, 허용하면 12:30 리마인드가 바로 켜집니다. 홈 오른쪽 위에서 시간 변경, 켜기·끄기를 합니다. 완료 후 화면의 리마인드 제안은 없앴습니다 (D-020).</li>
+        <li><b>알림 권한이 없을 때 [나중에]:</b> 아직 안 물었으면 이때 묻고, 거부했으면 "30분 뒤에 부를게요" 대신 "언제든 다시 와요"만 보여줍니다 (D-021).</li>
         <li><b>빛 지급 시점:</b> 3분 이상 걸으면 "밖 공기 어땠어요?"를 묻고, 답한 뒤에 빛이 들어옵니다. "사실 못 나갔어"를 고르면 빛 없이 따뜻한 대사만 나옵니다 (D-012).</li>
         <li><b>빛 방울:</b> 1분마다 반짝이고, 3분에 방울이 맺히는 순간을 크게 보여줍니다. 아래 점 10개가 걸은 분입니다.</li>
         <li><b>날개:</b> 머리 쪽에서 가슴(몸통 윗부분)으로 옮겼습니다.</li>
@@ -359,10 +368,10 @@
   const DROP_H = 50;
   const STAGE_AT = [0, 3, 10, 30];
   const PRESETS = {
-    first:  { lights: 0,  today: false, firstRun: true,  firstDone: false, notif: "unknown" },
-    day4:   { lights: 4,  today: false, firstRun: false, firstDone: true,  notif: "granted" },
-    walked: { lights: 5,  today: true,  firstRun: false, firstDone: true,  notif: "granted" },
-    day30:  { lights: 30, today: false, firstRun: false, firstDone: true,  notif: "granted" },
+    first:  { lights: 0,  today: false, firstRun: true,  notif: "unknown", remOn: false },
+    day4:   { lights: 4,  today: false, firstRun: false, notif: "granted", remOn: true },
+    walked: { lights: 5,  today: true,  firstRun: false, notif: "granted", remOn: true },
+    day30:  { lights: 30, today: false, firstRun: false, notif: "granted", remOn: true },
   };
   // [그만하기] 확인 대사: 3분 전·후 5개씩, 직전 문구는 다시 뽑지 않음. 버튼 글자는 고정
   const STOP_LINES = {
@@ -390,8 +399,8 @@
   const HOME_LINES = ["10분만 같이 걸을래요?", "바깥 공기가 궁금해요. 10분만 나가볼까요?", "신발만 신어볼까요? 10분이면 충분해요."];
 
   const S = {
-    screen: "S1", lights: 4, disp: 4, today: false, firstRun: false, firstDone: true,
-    notif: "granted", speed: 60,
+    screen: "S1", lights: 4, disp: 4, today: false, firstRun: false,
+    notif: "granted", remOn: true, remTime: "12:30", speed: 60,
     walk: null, s4: null, denyDismissed: false, preset: "day4",
   };
 
@@ -443,7 +452,7 @@
   $("#shA").addEventListener("click", () => sheetA && sheetA());
   $("#shB").addEventListener("click", () => sheetB && sheetB());
 
-  function hideOverlays() { hideSheet(); $("#sysScrim").hidden = true; }
+  function hideOverlays() { hideSheet(); $("#sysScrim").hidden = true; $("#remScrim").hidden = true; }
 
   /* ---------- flow ---------- */
   function go(screen) {
@@ -452,20 +461,90 @@
     render();
   }
 
+  // 시스템 권한 팝업. 허용하면 매일 리마인드도 함께 켜진다 (D-020)
+  let sysAfter = null;
+  function askPermission(after) {
+    sysAfter = after;
+    hideSheet();
+    $("#sysScrim").hidden = false;
+    $("#sysAllow").focus();
+  }
+  function answerPermission(granted) {
+    S.notif = granted ? "granted" : "denied";
+    if (granted) S.remOn = true;
+    $("#sysScrim").hidden = true;
+    const after = sysAfter;
+    sysAfter = null;
+    render();
+    after && after(granted);
+  }
+  $("#sysAllow").addEventListener("click", () => answerPermission(true));
+  $("#sysDeny").addEventListener("click", () => answerPermission(false));
+
   function onGo() {
     if (S.notif === "unknown") {
       showSheet({
-        line: "10분 되면 알려줄게요",
+        line: "10분 되면 알려주고, 매일 점심에도 불러줄게요",
         sub: "산책하는 동안 화면을 꺼도 돼요.",
         a: "좋아요",
-        onA: () => { hideSheet(); $("#sysScrim").hidden = false; $("#sysAllow").focus(); },
+        onA: () => askPermission(() => startWalk()),
       });
     } else {
       startWalk();
     }
   }
-  $("#sysAllow").addEventListener("click", () => { S.notif = "granted"; $("#sysScrim").hidden = true; startWalk(); });
-  $("#sysDeny").addEventListener("click", () => { S.notif = "denied"; $("#sysScrim").hidden = true; startWalk(); });
+
+  // [나중에]: 권한이 있을 때만 30분 뒤를 약속한다 (D-021)
+  function onLater() {
+    if (S.notif === "granted") {
+      toast("30분 뒤에 다시 부를게요");
+    } else if (S.notif === "unknown") {
+      showSheet({
+        line: "30분 뒤에, 그리고 매일 점심에도 불러줄게요",
+        a: "좋아요",
+        onA: () => askPermission((ok) => toast(ok ? "30분 뒤에 다시 부를게요" : "언제든 다시 와요")),
+      });
+    } else {
+      toast("언제든 다시 와요");
+    }
+  }
+
+  // 홈의 알림 시간 진입점 (D-020)
+  function onRemind() {
+    if (S.notif === "unknown") {
+      showSheet({
+        line: "매일 점심에 불러줄게요",
+        a: "좋아요",
+        onA: () => askPermission((ok) => { if (ok) toast(`매일 ${S.remTime}에 부를게요`); }),
+      });
+    } else if (S.notif === "denied") {
+      showSheet({
+        line: "알림이 꺼져 있어서 부를 수 없어요",
+        sub: "휴대폰 설정에서 알림을 켜면 매일 불러줄게요.",
+        a: "설정 열기", b: "닫기",
+        onA: () => { hideSheet(); S.notif = "granted"; S.remOn = true; toast("설정에서 알림을 켰어요 (시뮬레이션)"); render(); },
+        onB: hideSheet,
+      });
+    } else {
+      $("#remTime").value = S.remTime;
+      $("#remOff").textContent = S.remOn ? "알림 끄기" : "닫기";
+      $("#remScrim").hidden = false;
+      $("#remTime").focus();
+    }
+  }
+  $("#remSave").addEventListener("click", () => {
+    S.remOn = true;
+    S.remTime = $("#remTime").value;
+    $("#remScrim").hidden = true;
+    toast(`매일 ${S.remTime}에 부를게요`);
+    render();
+  });
+  $("#remOff").addEventListener("click", () => {
+    if (S.remOn) { S.remOn = false; toast("매일 알림을 껐어요"); }
+    $("#remScrim").hidden = true;
+    render();
+  });
+  $("#remBtn").addEventListener("click", onRemind);
 
   function startWalk() {
     hideOverlays();
@@ -576,7 +655,7 @@
   }
 
   $("#goBtn").addEventListener("click", onGo);
-  $("#laterBtn").addEventListener("click", () => toast("30분 뒤에 다시 부를게요"));
+  $("#laterBtn").addEventListener("click", onLater);
   $("#stopBtn").addEventListener("click", onStop);
   $("#rHome").addEventListener("click", () => {
     const next = S.s4 && S.s4.answer ? S.s4.next : "S1";
@@ -584,10 +663,8 @@
     go(next);
   });
   document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => onAnswer(c.dataset.fb)));
-  $("#remYes").addEventListener("click", () => { S.firstDone = true; toast(`내일 ${$("#remTime").value}에 부를게요`); go("S1"); });
-  $("#remNo").addEventListener("click", () => { S.firstDone = true; go("S1"); });
   $("#s5Home").addEventListener("click", () => go("S1"));
-  $("#denyOn").addEventListener("click", () => { S.notif = "granted"; toast("설정에서 알림을 켰어요 (시뮬레이션)"); render(); });
+  $("#denyOn").addEventListener("click", () => { S.notif = "granted"; S.remOn = true; toast("설정에서 알림을 켰어요 (시뮬레이션)"); render(); });
   $("#denyX").addEventListener("click", () => { S.denyDismissed = true; render(); });
 
   /* ---------- panel ---------- */
@@ -601,13 +678,14 @@
   });
   $("#pRemind").addEventListener("click", () => {
     if (S.notif !== "granted") { toast("알림 권한이 없어서 알림이 오지 않아요"); return; }
+    if (!S.remOn) { toast("매일 알림이 꺼져 있어요"); return; }
     showBanner("반딧불이가 바깥 공기가 궁금하대요", "지금 10분만 같이 걸을래요?", () => { if (!S.walk) { hideOverlays(); S.s4 = null; go("S1"); } });
   });
   $("#pNextDay").addEventListener("click", () => { S.today = false; toast("다음 날이 되었어요"); render(); });
 
   document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
     const p = PRESETS[b.dataset.preset];
-    Object.assign(S, p, { disp: p.lights, walk: null, s4: null, denyDismissed: false, preset: b.dataset.preset });
+    Object.assign(S, p, { remTime: "12:30", disp: p.lights, walk: null, s4: null, denyDismissed: false, preset: b.dataset.preset });
     hideOverlays();
     go("S1");
   }));
@@ -645,6 +723,7 @@
     $("#hNext").textContent = t ? `다음 모습까지 빛 ${t - n}` : "가장 밝은 모습이에요";
     $("#hIntro").hidden = !S.firstRun;
     $("#denyBanner").hidden = !(S.notif === "denied" && !S.denyDismissed);
+    $("#remBtn").textContent = S.notif === "granted" && S.remOn ? `매일 ${S.remTime}` : "알림 꺼짐";
     if (S.today) {
       $("#hLine").textContent = "오늘 충분히 빛났어요.";
       $("#hSub").textContent = "그래도 또 나가볼까요?";
@@ -659,8 +738,6 @@
     $("#cLights").textContent = `빛 ${n}개`;
     $("#cBar").style.width = t ? `${((n - lo) / (t - lo)) * 100}%` : "100%";
     $("#cNext").textContent = t ? `다음 모습까지 빛 ${t - n}개` : "가장 밝은 모습이 되었어요";
-    $("#remCard").hidden = S.firstDone;
-    $("#s5HomeWrap").hidden = !S.firstDone;
     // panel
     $("#lights").value = n;
     $("#lvRead").textContent = `빛 ${n}개`;
