@@ -12,6 +12,7 @@
 | docs/screen-spec.md | 화면별 명세 (초안) |
 | docs/decisions.md | 결정 기록 D-001~ |
 | docs/rn-basics.md | React Native 코드 검토 점검 목록 |
+| docs/code-review.md | 코드 검토 순서와 보고 형식 (Claude Code, Codex 공용) |
 | design/prototype.html | 화면 흐름과 반딧불이 그림의 기준 |
 
 ## 지켜야 할 것
@@ -52,7 +53,8 @@
   개발용 패키지(테스트, 린트 도구)도 dependencies에 들어가므로, 설치 후 devDependencies로 옮긴다.
 - `android/` 폴더는 빌드할 때 생성되며 git에 넣지 않는다. 직접 고치지 말고 app.json과 config plugin으로 설정한다.
 - 작업을 끝냈다고 하기 전에 `npm run check`(타입 검사, 린트, 테스트)를 통과시킨다.
-- 화면·저장·알림·타이머 코드를 바꿨으면 커밋 전에 rn-reviewer 에이전트로 검토한다.
+- 화면·저장·알림·타이머 코드를 바꿨으면 커밋 전에 docs/code-review.md 기준으로 검토한다.
+  Claude Code는 rn-reviewer 에이전트를 쓴다. 검토자는 파일을 고치지 않고 보고만 한다.
 
 ## 명령어
 

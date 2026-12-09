@@ -13,6 +13,7 @@
 | [docs/screen-spec.md](docs/screen-spec.md) | 화면별 명세 |
 | [docs/decisions.md](docs/decisions.md) | 주요 결정 사항 기록 |
 | [docs/rn-basics.md](docs/rn-basics.md) | React Native 기초 정리와 코드 검토 점검 목록 |
+| [docs/code-review.md](docs/code-review.md) | 코드 검토 순서와 보고 형식 (Claude Code, Codex 공용) |
 | `design/` | 화면 디자인 산출물 |
 
 ## 문서 관리 규칙
