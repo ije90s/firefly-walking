@@ -664,6 +664,8 @@
         "오늘의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요.");
       delay = 2600;
     } else {
+      // 같은 날 두 번째 이후 산책: 빛이 없으므로 10분을 채웠어도 S5로 가지 않는다
+      s4.next = "S1";
       setResult(fb === "fresh" ? "상쾌했다니 다행이에요!" : "나와준 것만으로도 좋아요.", "반딧불이가 신났어요.");
       fly();
       delay = 2000;
@@ -1061,7 +1063,7 @@
       const fy = dropTop + (y + 8 * s - dropTop) * flight;
       const size = DROP_H * (1 - 0.7 * flight);
       drawDrop(ctx, x, fy - size * 0.2, size, S.s4.fill, col);
-    } else if (S.screen === "S4" && S.s4 && S.s4.asks && !S.s4.gained && fade > 0 && (S.s4.canGain || S.s4.answer === "notout")) {
+    } else if (S.screen === "S4" && S.s4 && S.s4.asks && !S.s4.gained && fade > 0 && S.s4.canGain) {
       // 답하기 전: 모은 빛 방울이 반딧불이 아래에서 기다린다
       ctx.globalAlpha = fade;
       drawDrop(ctx, x, dropTop, DROP_H, S.s4.fill, col);
