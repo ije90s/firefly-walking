@@ -1,7 +1,7 @@
 # firefly-walking
 
 반딧불이 캐릭터와 함께 10분 산책을 시작하도록 돕는 Android 앱. MVP 단계.
-현재 상태: 기획 확정(PRD v1.7), 화면 디자인 중, 앱 코드 없음.
+현재 상태: 기획 확정(PRD v1.11), 개발 환경 설정 완료(Expo SDK 58), 화면 코드 없음.
 
 ## 기준 문서
 
@@ -46,6 +46,22 @@
   특히 웹 전용 코드(div, localStorage, window, document)는 쓰지 않는다.
 - 빛 지급, 날짜, 성장 단계 같은 규칙은 화면과 분리한 순수 함수로 만들고 테스트를 붙인다.
   테스트 케이스는 PRD §3 "빛·성장 규칙" 표를 기준으로 한다.
+- Expo는 SDK마다 API가 바뀐다. Expo·React Native API를 쓰기 전에 package.json의 `expo` 주 버전을 보고
+  해당 버전 문서(`https://docs.expo.dev/versions/v<주버전>.0.0/`)를 확인한다. 기억에 의존하지 않는다.
+- 패키지는 `npm install`이 아니라 `npx expo install <패키지>`로 추가한다 (SDK에 맞는 버전을 고름).
+  개발용 패키지(테스트, 린트 도구)도 dependencies에 들어가므로, 설치 후 devDependencies로 옮긴다.
+- `android/` 폴더는 빌드할 때 생성되며 git에 넣지 않는다. 직접 고치지 말고 app.json과 config plugin으로 설정한다.
+- 작업을 끝냈다고 하기 전에 `npm run check`(타입 검사, 린트, 테스트)를 통과시킨다.
+- 화면·저장·알림·타이머 코드를 바꿨으면 커밋 전에 rn-reviewer 에이전트로 검토한다.
+
+## 명령어
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `npm run android` | development build를 만들어 에뮬레이터나 기기에 설치하고 실행 (네이티브 패키지를 바꿨을 때) |
+| `npm start` | 이미 설치된 development build에 연결할 개발 서버 실행 (JS만 바꿨을 때) |
+| `npm run check` | 타입 검사 + 린트 + 테스트 |
+| `npx expo-doctor` | 패키지 버전과 설정 점검 |
 
 ## 작업 방식
 
