@@ -111,6 +111,17 @@
   .bar i { display: block; height: 100%; background: var(--glow); border-radius: 3px; transition: width .6s ease; }
   .remrow { display: flex; justify-content: flex-end; margin-top: 2px; }
   .linkbtn.rem { color: var(--muted); font-weight: 500; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .remhint {
+    position: relative; align-self: flex-end; max-width: 236px; margin-top: 8px;
+    appearance: none; text-align: left; cursor: pointer;
+    background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    padding: 9px 12px; font-size: 13px; line-height: 1.5;
+  }
+  .remhint::before {
+    content: ""; position: absolute; top: -6px; right: 22px; width: 10px; height: 10px;
+    background: var(--sheet); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+    transform: rotate(45deg);
+  }
   .sheet label { display: block; font-size: 13px; color: var(--muted); margin-top: 12px; }
   .sheet select { margin-top: 4px; width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
 
@@ -195,6 +206,7 @@
           <span id="hNext"></span>
         </div>
         <div class="remrow"><button class="linkbtn rem" id="remBtn">매일 12:30</button></div>
+        <button class="remhint" id="remHint" hidden></button>
         <div class="deny" id="denyBanner" hidden>
           <span>알림을 켜면 반딧불이가 부를 수 있어요</span>
           <button class="linkbtn" id="denyOn">켜기</button>
@@ -346,6 +358,7 @@
       <h2>확인할 점</h2>
       <ul class="notes">
         <li><b>매일 리마인드:</b> 처음 알림 권한을 물을 때 "매일 점심에도 불러줄게요"를 함께 안내하고, 허용하면 12:30 리마인드가 바로 켜집니다. 홈 오른쪽 위에서 시간 변경, 켜기·끄기를 합니다. 완료 후 화면의 리마인드 제안은 없앴습니다 (D-020).</li>
+        <li><b>알림 시간 안내:</b> 권한을 허용한 뒤 처음 돌아온 홈에서 한 번만 말풍선으로 알려줍니다. 누르거나 홈을 벗어나면 사라지고 다시 나오지 않습니다 (D-020). "첫 실행"에서 [지금 나가기]로 권한을 허용하고 산책을 마치면 볼 수 있습니다.</li>
         <li><b>알림 권한이 없을 때 [나중에]:</b> 아직 안 물었으면 이때 묻고, 거부했으면 "30분 뒤에 부를게요" 대신 "언제든 다시 와요"만 보여줍니다 (D-021).</li>
         <li><b>빛 지급 시점:</b> 3분 이상 걸으면 "밖 공기 어땠어요?"를 묻고, 답한 뒤에 빛이 들어옵니다. "사실 못 나갔어"를 고르면 빛 없이 따뜻한 대사만 나옵니다 (D-012).</li>
         <li><b>빛 방울:</b> 1분마다 반짝이고, 3분에 방울이 맺히는 순간을 크게 보여줍니다. 아래 점 10개가 걸은 분입니다.</li>
@@ -368,10 +381,10 @@
   const DROP_H = 50;
   const STAGE_AT = [0, 3, 10, 30];
   const PRESETS = {
-    first:  { lights: 0,  today: false, firstRun: true,  notif: "unknown", remOn: false },
-    day4:   { lights: 4,  today: false, firstRun: false, notif: "granted", remOn: true },
-    walked: { lights: 5,  today: true,  firstRun: false, notif: "granted", remOn: true },
-    day30:  { lights: 30, today: false, firstRun: false, notif: "granted", remOn: true },
+    first:  { lights: 0,  today: false, firstRun: true,  notif: "unknown", remOn: false, remHint: "none" },
+    day4:   { lights: 4,  today: false, firstRun: false, notif: "granted", remOn: true,  remHint: "done" },
+    walked: { lights: 5,  today: true,  firstRun: false, notif: "granted", remOn: true,  remHint: "done" },
+    day30:  { lights: 30, today: false, firstRun: false, notif: "granted", remOn: true,  remHint: "done" },
   };
   // [그만하기] 확인 대사: 3분 전·후 5개씩, 직전 문구는 다시 뽑지 않음. 버튼 글자는 고정
   const STOP_LINES = {
@@ -401,6 +414,7 @@
   const S = {
     screen: "S1", lights: 4, disp: 4, today: false, firstRun: false,
     notif: "granted", remOn: true, remTime: "12:30", speed: 60,
+    remHint: "done", // 알림 시간 안내 말풍선: none(아직) → pending(권한 허용됨) → showing → done (다시 안 보여줌)
     walk: null, s4: null, denyDismissed: false, preset: "day4",
   };
 
@@ -456,6 +470,8 @@
 
   /* ---------- flow ---------- */
   function go(screen) {
+    if (screen === "S1" && S.remHint === "pending") S.remHint = "showing";
+    else if (screen !== "S1" && S.remHint === "showing") S.remHint = "done";
     S.screen = screen;
     for (const id of ["S1", "S3", "S4", "S5"]) $("#" + id).hidden = id !== screen;
     render();
@@ -471,12 +487,14 @@
   }
   function answerPermission(granted) {
     S.notif = granted ? "granted" : "denied";
-    if (granted) S.remOn = true;
+    if (granted) { S.remOn = true; if (S.remHint === "none") S.remHint = "pending"; }
     $("#sysScrim").hidden = true;
     const after = sysAfter;
     sysAfter = null;
     render();
     after && after(granted);
+    // [나중에]처럼 홈에 머무는 경우: 바로 말풍선으로 알려준다
+    if (S.screen === "S1" && S.remHint === "pending") { S.remHint = "showing"; render(); }
   }
   $("#sysAllow").addEventListener("click", () => answerPermission(true));
   $("#sysDeny").addEventListener("click", () => answerPermission(false));
@@ -511,6 +529,8 @@
 
   // 홈의 알림 시간 진입점 (D-020)
   function onRemind() {
+    if (S.remHint !== "done") S.remHint = "done"; // 진입점을 직접 눌렀으면 안내는 필요 없다
+    render();
     if (S.notif === "unknown") {
       showSheet({
         line: "매일 점심에 불러줄게요",
@@ -545,6 +565,7 @@
     render();
   });
   $("#remBtn").addEventListener("click", onRemind);
+  $("#remHint").addEventListener("click", () => { S.remHint = "done"; render(); });
 
   function startWalk() {
     hideOverlays();
@@ -664,7 +685,7 @@
   });
   document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => onAnswer(c.dataset.fb)));
   $("#s5Home").addEventListener("click", () => go("S1"));
-  $("#denyOn").addEventListener("click", () => { S.notif = "granted"; S.remOn = true; toast("설정에서 알림을 켰어요 (시뮬레이션)"); render(); });
+  $("#denyOn").addEventListener("click", () => { S.notif = "granted"; S.remOn = true; if (S.remHint === "none") S.remHint = "showing"; toast("설정에서 알림을 켰어요 (시뮬레이션)"); render(); });
   $("#denyX").addEventListener("click", () => { S.denyDismissed = true; render(); });
 
   /* ---------- panel ---------- */
@@ -724,6 +745,8 @@
     $("#hIntro").hidden = !S.firstRun;
     $("#denyBanner").hidden = !(S.notif === "denied" && !S.denyDismissed);
     $("#remBtn").textContent = S.notif === "granted" && S.remOn ? `매일 ${S.remTime}` : "알림 꺼짐";
+    $("#remHint").textContent = `매일 ${S.remTime}에 불러줄게요. 시간은 여기서 바꿀 수 있어요.`;
+    $("#remHint").hidden = S.remHint !== "showing";
     if (S.today) {
       $("#hLine").textContent = "오늘 충분히 빛났어요.";
       $("#hSub").textContent = "그래도 또 나가볼까요?";
