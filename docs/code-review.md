@@ -1,18 +1,13 @@
 # 코드 검토 기준
 
 firefly-walking(반딧불이와 10분 산책, Expo + TypeScript, Android 전용) 앱 코드를 검토하는 기준이다.
-Claude Code와 Codex가 같은 기준으로 검토하도록 한곳에 둔다.
-
-| 도구 | 쓰는 방법 |
-| --- | --- |
-| Claude Code | rn-reviewer 에이전트 (`.claude/agents/rn-reviewer.md`)가 이 문서를 따른다 |
-| Codex | "docs/code-review.md 기준으로 이 브랜치를 검토해 줘"처럼 이 문서를 지정해서 요청한다 |
+Claude Code의 rn-reviewer 에이전트(`.claude/agents/rn-reviewer.md`)가 이 문서를 따른다.
 
 ## 원칙
 
 - 검토자는 파일을 고치지 않고 보고만 한다. 수정은 작업을 맡은 쪽이 한다.
 - 명령은 `git diff`, `git log`, `npm run check` 같은 읽기·검사 명령만 쓴다.
-- 두 검토자의 의견이 다르면 어느 한쪽을 따르지 않고 사용자가 정한다.
+- 검토 의견을 따를지 판단이 갈리면 사용자가 정한다.
   기획에 관한 판단이면 docs/decisions.md에 기록한다.
 
 ## 검토 순서

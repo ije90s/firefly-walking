@@ -12,7 +12,7 @@
 | docs/screen-spec.md | 화면별 명세 (초안) |
 | docs/decisions.md | 결정 기록 D-001~ |
 | docs/rn-basics.md | React Native 코드 검토 점검 목록 |
-| docs/code-review.md | 코드 검토 순서와 보고 형식 (Claude Code, Codex 공용) |
+| docs/code-review.md | 코드 검토 순서와 보고 형식 (rn-reviewer가 따름) |
 | design/prototype.html | 화면 흐름과 반딧불이 그림의 기준 |
 
 ## 지켜야 할 것
