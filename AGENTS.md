@@ -1,7 +1,7 @@
 # firefly-walking
 
 반딧불이 캐릭터와 함께 10분 산책을 시작하도록 돕는 Android 앱. MVP 단계.
-현재 상태: 기획 확정(PRD v1.11), 개발 환경 설정 완료(Expo SDK 58), 화면 코드 없음.
+현재 상태: 기획 확정(PRD v1.11), 개발 환경 설정 완료(Expo SDK 58), 화면 이동 뼈대(Expo Router)만 있음.
 
 ## 기준 문서
 
