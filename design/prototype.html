@@ -656,6 +656,7 @@
     if (fb === "notout") {
       s4.next = "S1";
       setResult("알려줘서 고마워요.", "빛 방울은 밖에 나간 날 맺혀요. 다음엔 같이 나가봐요.");
+      wiggle(); // 제자리에서 살짝 흔들며 반짝임 (D-028)
     } else if (s4.canGain) {
       s4.gained = true;
       S.lights += 1;
@@ -762,7 +763,8 @@
     const lo = STAGE_AT[st - 1];
     $("#cLights").textContent = `빛 ${n}개`;
     $("#cBar").style.width = t ? `${((n - lo) / (t - lo)) * 100}%` : "100%";
-    $("#cNext").textContent = t ? `다음 모습까지 빛 ${t - n}개` : "가장 밝은 모습이 되었어요";
+    // 4단계 문구는 빛 30개에 처음 닿은 날만 (D-028)
+    $("#cNext").textContent = t ? `다음 모습까지 빛 ${t - n}개` : n === 30 ? "가장 밝은 모습이 되었어요" : "";
     // panel
     $("#lights").value = n;
     $("#lvRead").textContent = `빛 ${n}개`;
@@ -950,6 +952,7 @@
   const FLY_SEC = 2.4, WIGGLE_SEC = 0.5, QUIET_SEC = 10;
   let flyT0 = 0, wiggleT0 = 0, quietUntil = 0, ffPos = null;
   function fly() { flyT0 = performance.now(); wiggleT0 = 0; quietUntil = flyT0 + (FLY_SEC + QUIET_SEC) * 1000; }
+  function wiggle() { wiggleT0 = performance.now(); }
   function tapFirefly() {
     const now = performance.now();
     if (now < quietUntil) { wiggleT0 = now; quietUntil = now + QUIET_SEC * 1000; }
