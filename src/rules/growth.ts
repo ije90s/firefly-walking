@@ -47,3 +47,8 @@ export function stageProgress(lights: number): number {
 export function justReachedMaxStage(lights: number): boolean {
   return lights === STAGE_THRESHOLDS[STAGE_THRESHOLDS.length - 1];
 }
+
+/** 단계마다 1단계 크기의 14%씩 커지는 배율. 1단계 1, 4단계 1.42 (D-010, prototype.html과 같음) */
+export function stageScale(stage: GrowthStage): number {
+  return 1 + 0.14 * (stage - 1);
+}

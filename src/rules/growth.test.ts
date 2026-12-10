@@ -4,6 +4,7 @@ import {
   justReachedMaxStage,
   lightsToNextStage,
   stageProgress,
+  stageScale,
 } from './growth';
 
 describe('growthStage (D-010)', () => {
@@ -83,5 +84,16 @@ describe('justReachedMaxStage (D-028)', () => {
     expect(justReachedMaxStage(29)).toBe(false);
     expect(justReachedMaxStage(30)).toBe(true);
     expect(justReachedMaxStage(31)).toBe(false);
+  });
+});
+
+describe('stageScale (D-010, 단계마다 14%)', () => {
+  it.each([
+    [1, 1],
+    [2, 1.14],
+    [3, 1.28],
+    [4, 1.42],
+  ] as const)('%i단계 → %f배', (stage, scale) => {
+    expect(stageScale(stage)).toBeCloseTo(scale, 5);
   });
 });
