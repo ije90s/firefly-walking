@@ -1,0 +1,67 @@
+import { APP_DATA_VERSION, createDefaultAppData, parseAppData } from './appData';
+
+describe('parseAppData', () => {
+  it('저장된 값이 없으면 처음 값 (리마인드 꺼짐, 12:30)', () => {
+    const data = parseAppData(null);
+    expect(data).toEqual(createDefaultAppData());
+    expect(data.reminder).toEqual({ enabled: false, hour: 12, minute: 30, notificationId: null });
+  });
+
+  it('JSON이 깨졌으면 처음 값', () => {
+    expect(parseAppData('{not json')).toEqual(createDefaultAppData());
+  });
+
+  it('객체가 아니거나 버전을 모르면 처음 값', () => {
+    expect(parseAppData('[]')).toEqual(createDefaultAppData());
+    expect(parseAppData('"hello"')).toEqual(createDefaultAppData());
+    expect(parseAppData(JSON.stringify({ version: 999, lightDates: ['2026-12-10'] }))).toEqual(
+      createDefaultAppData(),
+    );
+  });
+
+  it('저장한 값을 그대로 다시 읽는다', () => {
+    const saved = {
+      ...createDefaultAppData(),
+      lightDates: ['2026-12-10', '2026-12-11'],
+      activeWalk: { startedAt: 1_765_000_000_000, stopPromptUsed: true, completionNotificationId: 'n1' },
+      pendingFeedback: { startDate: '2026-12-11', minutes: 7, completed: false },
+      reminder: { enabled: true, hour: 8, minute: 5, notificationId: 'r1' },
+      laterNotificationId: 'l1',
+      seen: { intro: true, startSheet: true, reminderTip: false, permissionBanner: true },
+    };
+    expect(parseAppData(JSON.stringify(saved))).toEqual(saved);
+  });
+
+  it('빛 받은 날: 날짜가 아닌 값은 버리고 같은 날짜는 하나만 남긴다', () => {
+    const raw = JSON.stringify({
+      version: APP_DATA_VERSION,
+      lightDates: ['2026-12-10', '2026-12-10', 'yesterday', 3, null, '2026-12-12'],
+    });
+    expect(parseAppData(raw).lightDates).toEqual(['2026-12-10', '2026-12-12']);
+  });
+
+  it('항목 하나가 잘못됐으면 그 항목만 처음 값', () => {
+    const raw = JSON.stringify({
+      version: APP_DATA_VERSION,
+      lightDates: ['2026-12-10'],
+      activeWalk: { startedAt: 'soon' },
+      pendingFeedback: { startDate: 'today', minutes: 5 },
+      reminder: { enabled: true, hour: 25, minute: -1 },
+      laterNotificationId: 42,
+      seen: 'yes',
+    });
+    const data = parseAppData(raw);
+    expect(data.lightDates).toEqual(['2026-12-10']);
+    expect(data.activeWalk).toBeNull();
+    expect(data.pendingFeedback).toBeNull();
+    expect(data.reminder).toEqual({ enabled: true, hour: 12, minute: 30, notificationId: null });
+    expect(data.laterNotificationId).toBeNull();
+    expect(data.seen).toEqual(createDefaultAppData().seen);
+  });
+
+  it('처음 값은 부를 때마다 새 객체 (서로 영향 없음)', () => {
+    const a = createDefaultAppData();
+    a.lightDates.push('2026-12-10');
+    expect(createDefaultAppData().lightDates).toEqual([]);
+  });
+});
