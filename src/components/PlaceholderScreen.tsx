@@ -1,0 +1,48 @@
+import type { Href } from 'expo-router';
+import { Link } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { colors } from '../theme';
+
+type Props = {
+  title: string;
+  links: { label: string; href: Href }[];
+};
+
+// 화면을 만들기 전 임시 화면. 화면 이동이 되는지만 확인한다.
+export function PlaceholderScreen({ title, links }: Props) {
+  return (
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.title}>{title}</Text>
+      <View style={styles.links}>
+        {links.map((link) => (
+          <Link key={link.label} href={link.href} style={styles.link}>
+            {link.label}
+          </Link>
+        ))}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+  },
+  title: {
+    color: colors.text,
+    fontSize: 24,
+  },
+  links: {
+    gap: 16,
+  },
+  link: {
+    color: colors.light,
+    fontSize: 18,
+    padding: 8,
+  },
+});

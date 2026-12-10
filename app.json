@@ -18,6 +18,14 @@
     },
     "platforms": [
       "android"
-    ]
+    ],
+    "plugins": [
+      "expo-router",
+      "expo-status-bar"
+    ],
+    "scheme": "fireflywalking",
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
