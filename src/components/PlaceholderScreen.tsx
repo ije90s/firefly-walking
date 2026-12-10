@@ -1,4 +1,5 @@
 import type { Href } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Link } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,13 +9,15 @@ import { colors } from '../theme';
 type Props = {
   title: string;
   links: { label: string; href: Href }[];
+  children?: ReactNode;
 };
 
 // 화면을 만들기 전 임시 화면. 화면 이동이 되는지만 확인한다.
-export function PlaceholderScreen({ title, links }: Props) {
+export function PlaceholderScreen({ title, links, children }: Props) {
   return (
     <SafeAreaView style={styles.container}>
       <Text style={styles.title}>{title}</Text>
+      {children}
       <View style={styles.links}>
         {links.map((link) => (
           <Link key={link.label} href={link.href} style={styles.link}>
