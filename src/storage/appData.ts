@@ -1,6 +1,8 @@
 // 기기에 저장하는 데이터의 모양과, 저장된 글자를 읽어 이 모양으로 바꾸는 순수 함수.
 // AsyncStorage는 글자(string)만 저장하므로 JSON으로 바꿔 한 묶음으로 저장한다.
 
+import { isDateKey } from '../rules/date';
+
 /**
  * 저장 모양을 바꾸면 올린다. 이때 옛 버전 데이터를 읽는 방법을 parseAppData에 반드시 추가하고
  * 옛 버전을 읽는 테스트도 붙인다. 빠뜨리면 모르는 버전으로 보고 처음 값을 돌려주므로
@@ -79,10 +81,6 @@ function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isDateString(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
-}
-
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
@@ -109,7 +107,7 @@ function parseActiveWalk(value: unknown): ActiveWalk | null {
 }
 
 function parsePendingFeedback(value: unknown): PendingFeedback | null {
-  if (!isRecord(value) || !isDateString(value.startDate)) {
+  if (!isRecord(value) || !isDateKey(value.startDate)) {
     return null;
   }
   return {
@@ -142,7 +140,7 @@ export function parseAppData(raw: string | null): AppData {
 
   const reminder = isRecord(parsed.reminder) ? parsed.reminder : {};
   const seen = isRecord(parsed.seen) ? parsed.seen : {};
-  const lightDates = Array.isArray(parsed.lightDates) ? parsed.lightDates.filter(isDateString) : [];
+  const lightDates = Array.isArray(parsed.lightDates) ? parsed.lightDates.filter(isDateKey) : [];
 
   return {
     version: APP_DATA_VERSION,

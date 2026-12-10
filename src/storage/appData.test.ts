@@ -35,7 +35,7 @@ describe('parseAppData', () => {
   it('빛 받은 날: 날짜가 아닌 값은 버리고 같은 날짜는 하나만 남긴다', () => {
     const raw = JSON.stringify({
       version: APP_DATA_VERSION,
-      lightDates: ['2026-12-10', '2026-12-10', 'yesterday', 3, null, '2026-12-12'],
+      lightDates: ['2026-12-10', '2026-12-10', 'yesterday', '2026-13-45', 3, null, '2026-12-12'],
     });
     expect(parseAppData(raw).lightDates).toEqual(['2026-12-10', '2026-12-12']);
   });
