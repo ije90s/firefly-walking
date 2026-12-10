@@ -223,7 +223,7 @@ await Notifications.cancelScheduledNotificationAsync(walk.notificationId);
 | 기능 | 라이브러리 (PRD 8장) |
 | --- | --- |
 | 완료 알림, 리마인드, 다시 알림, 알림 권한 | expo-notifications 또는 notifee |
-| 로컬 저장 | AsyncStorage 또는 MMKV |
+| 로컬 저장 | AsyncStorage (D-027) |
 | 반딧불이 그리기, 애니메이션 | Skia + Reanimated |
 | 이벤트 기록 | Firebase Analytics |
 
