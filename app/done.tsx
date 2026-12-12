@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     marginTop: 12,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.09)',
+    backgroundColor: colors.track,
   },
   barFill: {
     height: '100%',

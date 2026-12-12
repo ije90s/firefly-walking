@@ -9,4 +9,10 @@ export const colors = {
   muted: '#9CA5C1',
   /** 시트 배경 (prototype --sheet) */
   sheet: '#18203C',
+  /** 옅은 버튼 배경 ([홈으로], 선택지) */
+  quiet: 'rgba(255, 255, 255, 0.07)',
+  /** 진행 막대 바탕 (prototype .bar) */
+  track: 'rgba(255, 255, 255, 0.09)',
+  /** 시트 뒤 화면을 어둡게 */
+  scrim: 'rgba(0, 0, 0, 0.45)',
 } as const;
