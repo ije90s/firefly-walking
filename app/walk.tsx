@@ -77,7 +77,12 @@ export default function WalkScreen() {
     const goToResult = () =>
       router.replace({
         pathname: '/result',
-        params: { minutes: String(minutes), completed: completed ? '1' : '0', startDate },
+        params: {
+          minutes: String(minutes),
+          completed: completed ? '1' : '0',
+          startDate,
+          startedAt: String(startedAt),
+        },
       });
 
     updateAppData((data) => ({

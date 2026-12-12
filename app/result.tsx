@@ -36,7 +36,7 @@ type WalkResult = {
 /** 답한 뒤 */
 type Answered = { answer: FeedbackAnswer; granted: boolean; lights: number };
 
-type Params = { minutes?: string; completed?: string; startDate?: string };
+type Params = { minutes?: string; completed?: string; startDate?: string; startedAt?: string };
 
 // S4 결과. 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012).
 // 아직 없는 것 (2주 차, 반딧불이 그림과 함께): 빛 방울 흡수 연출, 날아다님·제자리 반짝임, 반딧불이 터치
@@ -87,6 +87,11 @@ export default function ResultScreen() {
         ...data,
         lightDates: granted ? addLightDate(data.lightDates, result.startDate) : data.lightDates,
         pendingFeedback: null,
+        // S3의 종료 저장이 실패했으면 이 산책이 아직 진행 중으로 남아 있다. 여기서 함께 지운다
+        activeWalk:
+          data.activeWalk && String(data.activeWalk.startedAt) === params.startedAt
+            ? null
+            : data.activeWalk,
       };
     })
       .then((data) => setAnswered({ answer, granted, lights: lightCount(data.lightDates) }))
