@@ -1,0 +1,97 @@
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { colors } from '../theme';
+import { Button } from './Button';
+
+export type SheetProps = {
+  visible: boolean;
+  /** 반딧불이 대사 */
+  line: string;
+  /** 주요 버튼 */
+  primary: { label: string; onPress: () => void };
+  /** 보조 버튼. 없으면 버튼 하나 */
+  secondary?: { label: string; onPress: () => void };
+  /**
+   * 뒤로 가기나 바깥을 눌렀을 때. 없으면 둘 다 무시하고, 버튼을 눌러야만 닫힌다
+   * ([그만하기] 확인, D-029)
+   */
+  onDismiss?: () => void;
+};
+
+/**
+ * 아래에서 올라오는 반딧불이 시트 (D-022).
+ * [그만하기] 확인, S2 산책 시작 안내, [나중에]와 알림 시간의 권한 안내가 같은 모양을 쓴다.
+ */
+export function Sheet({ visible, line, primary, secondary, onDismiss }: SheetProps) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      // 시스템 바 아래까지 덮는다. 아래 시스템 버튼 영역만큼은 안쪽 여백으로 비워 둔다
+      statusBarTranslucent
+      navigationBarTranslucent
+      // Android 뒤로 가기. onDismiss가 없으면 아무것도 하지 않는다
+      onRequestClose={() => onDismiss?.()}
+    >
+      <View style={styles.root}>
+        {onDismiss ? (
+          <Pressable
+            style={styles.backdrop}
+            onPress={onDismiss}
+            accessibilityLabel="닫기"
+            accessibilityRole="button"
+          />
+        ) : (
+          <View style={styles.backdrop} />
+        )}
+        <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
+          <Text style={styles.speaker}>반딧불이</Text>
+          <Text style={styles.line}>{line}</Text>
+          <View style={styles.actions}>
+            <Button label={primary.label} onPress={primary.onPress} />
+            {secondary && (
+              <Button label={secondary.label} variant="ghost" onPress={secondary.onPress} />
+            )}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  sheet: {
+    backgroundColor: colors.sheet,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 24,
+    paddingHorizontal: 24,
+  },
+  speaker: {
+    color: colors.muted,
+    fontSize: 12,
+    letterSpacing: 0.7,
+    marginBottom: 4,
+  },
+  line: {
+    color: colors.text,
+    fontSize: 18,
+    lineHeight: 28,
+  },
+  actions: {
+    gap: 8,
+    marginTop: 20,
+  },
+});

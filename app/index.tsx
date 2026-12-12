@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -40,6 +40,11 @@ export default function HomeScreen() {
         loadAppData()
           .then((data) => {
             if (!active) return;
+            // 진행 중인 산책이 있으면 (앱을 껐다 켰을 때) 산책 화면으로 이어간다
+            if (data.activeWalk) {
+              router.replace('/walk');
+              return;
+            }
             const firstRun = !data.seen.intro;
             setHome({
               status: 'ready',
@@ -79,8 +84,27 @@ export default function HomeScreen() {
         ? homeMessage(false, false)
         : null;
 
+  // 두 번 눌러도 산책은 한 번만 시작한다
+  const starting = useRef(false);
+
+  // 시작 시각을 저장하고 산책 화면으로 간다. 홈을 남기지 않아 S3에서 뒤로 가기로 홈에 오지 않는다 (D-018).
+  // 아직 없는 것: S2 첫 산책 안내 시트, 10분 완료 알림 예약 (2주 차, 알림과 함께)
   const onGo = () => {
-    router.push('/walk');
+    if (starting.current) return;
+    starting.current = true;
+    updateAppData((data) =>
+      data.activeWalk
+        ? data
+        : {
+            ...data,
+            activeWalk: { startedAt: Date.now(), stopPromptUsed: false, completionNotificationId: null },
+          },
+    )
+      .then(() => router.replace('/walk'))
+      .catch(() => {
+        starting.current = false;
+        ToastAndroid.show('잠깐 문제가 생겼어요. 다시 눌러 줄래요?', ToastAndroid.SHORT);
+      });
   };
 
   // 임시: 알림이 없는 지금은 "거부됨"과 같게 약속 없이 인사만 한다 (D-021).
