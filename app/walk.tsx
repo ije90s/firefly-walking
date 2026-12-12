@@ -1,12 +1,258 @@
-import { LightDrop } from '../src/components/LightDrop';
-import { PlaceholderScreen } from '../src/components/PlaceholderScreen';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-// S3 산책 중
-// 임시: 빛 방울을 3분(30%) 상태로 보여 준다. S3를 만들 때 걸은 시간으로 바꾼다.
+import { Button } from '../src/components/Button';
+import { LightDrop } from '../src/components/LightDrop';
+import { Sheet } from '../src/components/Sheet';
+import { toDateKey } from '../src/rules/date';
+import { pickStopLine, type StopLine, type StopLineId } from '../src/rules/stopLine';
+import {
+  elapsedMinutesExact,
+  isWalkComplete,
+  LIGHT_MIN_MINUTES,
+  remainingClock,
+  WALK_GOAL_MINUTES,
+  walkedMinutes,
+  walkHint,
+  walkProgress,
+} from '../src/rules/walk';
+import type { ActiveWalk } from '../src/storage/appData';
+import { loadAppData, updateAppData } from '../src/storage/storage';
+import { colors } from '../src/theme';
+
+/** 화면을 다시 그리는 간격 (밀리초). 시간은 매번 시작 시각에서 계산하므로 간격이 밀려도 틀리지 않는다 (D-004) */
+const TICK_MS = 250;
+
+/** 직전에 보여 준 [그만하기] 확인 대사. 다음 산책에서 같은 문구를 피한다 */
+let lastStopLineId: StopLineId | null = null;
+
+/** [그만하기] 확인 창. 떠 있는 동안 타이머와 빛 방울은 pausedAt에 멈춰 보인다 (D-014) */
+type StopPrompt = { line: StopLine; pausedAt: number };
+
+// S3 산책 중. 반딧불이는 그리지 않고 빛 방울만 크게 보여 준다 (D-014).
+// 아직 없는 것: 10분 완료 알림 예약·취소 (2주 차), 1분마다 반짝임과 3분 빛 고리 (반딧불이 그림과 함께)
 export default function WalkScreen() {
+  const [walk, setWalk] = useState<ActiveWalk | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [prompt, setPrompt] = useState<StopPrompt | null>(null);
+  // 종료를 한 번만 처리한다 (10분 도달과 [그만할래요]가 겹쳐도)
+  const ending = useRef(false);
+
+  // 진행 중인 산책을 읽는다. 앱을 껐다 켜도 저장된 시작 시각으로 이어진다
+  useEffect(() => {
+    let active = true;
+    loadAppData()
+      .then((data) => {
+        if (!active) return;
+        if (data.activeWalk) {
+          setWalk(data.activeWalk);
+        } else {
+          router.replace('/');
+        }
+      })
+      .catch(() => {
+        if (active) router.replace('/');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 시계. 1초씩 빼지 않고 지금 시각만 바꾼다
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  // 산책을 끝내고 S4로 간다. 3분 이상이면 답하기 전 질문을 저장한다 (D-024)
+  const finish = useCallback((startedAt: number, endedAt: number) => {
+    if (ending.current) return;
+    ending.current = true;
+
+    const minutes = walkedMinutes(startedAt, endedAt);
+    const completed = isWalkComplete(startedAt, endedAt);
+    const goToResult = () =>
+      router.replace({
+        pathname: '/result',
+        params: { minutes: String(minutes), completed: completed ? '1' : '0' },
+      });
+
+    updateAppData((data) => ({
+      ...data,
+      activeWalk: null,
+      pendingFeedback:
+        minutes >= LIGHT_MIN_MINUTES
+          ? { startDate: toDateKey(new Date(startedAt)), minutes, completed }
+          : null,
+    }))
+      // 저장에 실패해도 결과는 보여 준다. 산책 기록이 남아 있으면 다음 실행 때 S3가 다시 끝낸다
+      .then(goToResult, goToResult);
+  }, []);
+
+  // 10분이 되면 끝낸다. 확인 창이 떠 있으면 멈춘 상태라 기다린다
+  useEffect(() => {
+    if (walk && !prompt && isWalkComplete(walk.startedAt, now)) {
+      finish(walk.startedAt, now);
+    }
+  }, [walk, prompt, now, finish]);
+
+  // [그만하기]와 Android 뒤로 가기 (D-018). 확인 창은 산책 한 번에 1회
+  const onStop = useCallback(() => {
+    if (!walk || ending.current) return;
+    const pressedAt = Date.now();
+
+    if (walk.stopPromptUsed || isWalkComplete(walk.startedAt, pressedAt)) {
+      finish(walk.startedAt, pressedAt);
+      return;
+    }
+
+    const line = pickStopLine(elapsedMinutesExact(walk.startedAt, pressedAt), lastStopLineId);
+    lastStopLineId = line.id;
+    setPrompt({ line, pausedAt: pressedAt });
+    setWalk({ ...walk, stopPromptUsed: true });
+    // 확인 창을 본 것을 저장한다. 앱을 껐다 켜도 다음 [그만하기]는 바로 끝난다
+    updateAppData((data) =>
+      data.activeWalk
+        ? { ...data, activeWalk: { ...data.activeWalk, stopPromptUsed: true } }
+        : data,
+    ).catch(() => {});
+  }, [walk, finish]);
+
+  // Android 뒤로 가기를 [그만하기]로 바꾼다. 확인 창이 떠 있을 때는 시트(Modal)가 뒤로 가기를 받는다
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        onStop();
+        // true: 기본 동작(화면 닫기)을 하지 않는다
+        return true;
+      });
+      return () => subscription.remove();
+    }, [onStop]),
+  );
+
+  // [계속 걷기]: 확인 창을 보는 동안에도 걸었을 수 있으므로 실제 경과 시간으로 이어간다 (D-014)
+  const onContinue = () => setPrompt(null);
+
+  // [그만할래요]: [그만하기]를 누른 시각으로 끝낸다
+  const onConfirmStop = () => {
+    if (!walk || !prompt) return;
+    const { pausedAt } = prompt;
+    setPrompt(null);
+    finish(walk.startedAt, pausedAt);
+  };
+
+  if (!walk) {
+    return <SafeAreaView style={styles.container} />;
+  }
+
+  const shownAt = prompt ? prompt.pausedAt : now;
+  const elapsed = elapsedMinutesExact(walk.startedAt, shownAt);
+  const walkedWholeMinutes = Math.floor(elapsed);
+
   return (
-    <PlaceholderScreen title="S3 산책 중" links={[{ label: '그만하기 → S4', href: '/result' }]}>
-      <LightDrop progress={0.3} />
-    </PlaceholderScreen>
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.label}>산책 중</Text>
+      <Text style={styles.timer} accessibilityRole="timer">
+        {remainingClock(walk.startedAt, shownAt)}
+      </Text>
+
+      <View style={styles.stage}>
+        <LightDrop progress={walkProgress(walk.startedAt, shownAt)} size={200} />
+        <View
+          style={styles.dots}
+          accessible
+          accessibilityLabel={`${Math.min(walkedWholeMinutes, WALK_GOAL_MINUTES)}분 걸었어요`}
+        >
+          {Array.from({ length: WALK_GOAL_MINUTES }, (_, i) => (
+            <View
+              key={i}
+              style={[
+                styles.dot,
+                // 3분째 점은 빛 방울이 맺히는 때라 조금 크게
+                i === LIGHT_MIN_MINUTES - 1 && styles.dotMark,
+                i < walkedWholeMinutes && styles.dotFilled,
+              ]}
+            />
+          ))}
+        </View>
+      </View>
+
+      <Text style={styles.hint}>{walkHint(elapsed)}</Text>
+      <Text style={styles.sub}>화면을 꺼도 괜찮아요.</Text>
+      <View style={styles.stop}>
+        <Button label="그만하기" variant="ghost" onPress={onStop} />
+      </View>
+
+      <Sheet
+        visible={prompt !== null}
+        line={prompt?.line.text ?? ''}
+        primary={{ label: '계속 걷기', onPress: onContinue }}
+        secondary={{ label: '그만할래요', onPress: onConfirmStop }}
+        // 확인 창에서 뒤로 가기나 바깥을 누르면 창만 닫고 계속 걷는다
+        onDismiss={onContinue}
+      />
+    </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  label: {
+    color: colors.muted,
+    fontSize: 14,
+  },
+  timer: {
+    color: colors.text,
+    fontSize: 68,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  stage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  dots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+  },
+  dotMark: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  dotFilled: {
+    backgroundColor: colors.light,
+    borderColor: colors.light,
+  },
+  hint: {
+    color: colors.text,
+    fontSize: 18,
+    textAlign: 'center',
+  },
+  sub: {
+    color: colors.muted,
+    fontSize: 14,
+    marginTop: 6,
+  },
+  stop: {
+    marginTop: 12,
+  },
+});

@@ -9,6 +9,8 @@ function loadWithDev(dev: boolean): TimeModule {
   let time: TimeModule | undefined;
   try {
     jest.isolateModules(() => {
+      // isolateModules 안에서 다시 불러오려면 import가 아니라 require를 써야 한다
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       time = require('./time');
     });
   } finally {

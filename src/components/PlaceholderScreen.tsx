@@ -13,6 +13,7 @@ type Props = {
 };
 
 // 화면을 만들기 전 임시 화면. 화면 이동이 되는지만 확인한다.
+// 산책 흐름은 이전 화면을 남기지 않으므로 링크는 replace로 이동한다.
 export function PlaceholderScreen({ title, links, children }: Props) {
   return (
     <SafeAreaView style={styles.container}>
@@ -20,7 +21,7 @@ export function PlaceholderScreen({ title, links, children }: Props) {
       {children}
       <View style={styles.links}>
         {links.map((link) => (
-          <Link key={link.label} href={link.href} style={styles.link}>
+          <Link key={link.label} href={link.href} replace style={styles.link}>
             {link.label}
           </Link>
         ))}

@@ -7,4 +7,6 @@ export const colors = {
   text: '#F2F2F2',
   /** 보조 글자 (prototype --muted) */
   muted: '#9CA5C1',
+  /** 시트 배경 (prototype --sheet) */
+  sheet: '#18203C',
 } as const;
