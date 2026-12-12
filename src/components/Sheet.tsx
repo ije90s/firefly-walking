@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: colors.scrim,
   },
   sheet: {
     backgroundColor: colors.sheet,

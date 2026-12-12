@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   quiet: {
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    backgroundColor: colors.quiet,
   },
   pressed: {
     opacity: 0.7,

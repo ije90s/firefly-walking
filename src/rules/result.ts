@@ -1,5 +1,6 @@
 // S4 결과 화면의 대사 (화면 명세 S4, prototype.html enterS4·onAnswer와 같음).
 
+import { justReachedMaxStage, lightsToNextStage } from './growth';
 import type { FeedbackAnswer, ResultKind } from './light';
 import { WALK_GOAL_MINUTES } from './walk';
 
@@ -68,3 +69,13 @@ export const FEEDBACK_OPTIONS: readonly { answer: FeedbackAnswer; label: string 
   { answer: 'meh', label: '그냥 그랬어' },
   { answer: 'notOut', label: '사실 못 나갔어' },
 ];
+
+/**
+ * S5 진행 막대 아래 글 (D-028).
+ * 4단계 전에는 "다음 모습까지 빛 N개", 빛 30개에 처음 닿은 날만 "가장 밝은 모습이 되었어요", 그 뒤로는 없음 ("").
+ */
+export function doneNextStageText(lights: number): string {
+  const left = lightsToNextStage(lights);
+  if (left !== null) return `다음 모습까지 빛 ${left}개`;
+  return justReachedMaxStage(lights) ? '가장 밝은 모습이 되었어요' : '';
+}
