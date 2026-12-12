@@ -1,32 +1,208 @@
-import { useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PlaceholderScreen } from '../src/components/PlaceholderScreen';
+import { Button } from '../src/components/Button';
+import { Firefly } from '../src/components/Firefly';
+import { LightDrop } from '../src/components/LightDrop';
+import { isDateKey } from '../src/rules/date';
+import { glowLevel, growthStage } from '../src/rules/growth';
+import {
+  addLightDate,
+  type FeedbackAnswer,
+  lightCount,
+  type ResultKind,
+  resultKind,
+  screenAfterResult,
+  shouldGrantLight,
+} from '../src/rules/light';
+import { answerText, FEEDBACK_OPTIONS, resultText } from '../src/rules/result';
+import { WALK_GOAL_MINUTES } from '../src/rules/walk';
+import { loadAppData, updateAppData } from '../src/storage/storage';
 import { colors } from '../src/theme';
 
-// S4 결과
-// 임시: S3에서 넘겨받은 걸은 분과 완료 여부만 보여 준다. S4를 만들 때 바꾼다.
+/** 이번 산책 결과. 답하기 전 */
+type WalkResult = {
+  kind: ResultKind;
+  minutes: number;
+  completed: boolean;
+  /** 산책을 시작한 날. 빛은 이 날짜로 센다 (D-024) */
+  startDate: string;
+  /** 지금 누적 빛 */
+  lights: number;
+};
+
+/** 답한 뒤 */
+type Answered = { answer: FeedbackAnswer; granted: boolean; lights: number };
+
+type Params = { minutes?: string; completed?: string; startDate?: string };
+
+// S4 결과. 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012).
+// 아직 없는 것 (2주 차, 반딧불이 그림과 함께): 빛 방울 흡수 연출, 날아다님·제자리 반짝임, 반딧불이 터치
 export default function ResultScreen() {
-  const { minutes, completed } = useLocalSearchParams<{ minutes?: string; completed?: string }>();
+  const params = useLocalSearchParams<Params>();
+  const [result, setResult] = useState<WalkResult | null>(null);
+  const [answered, setAnswered] = useState<Answered | null>(null);
+  // 답 저장은 한 번만
+  const saving = useRef(false);
+
+  // 3분 이상이면 저장된 질문(pendingFeedback)을 쓴다. 앱을 껐다 켜서 홈에서 왔을 때도 같다.
+  // 3분 미만은 질문을 저장하지 않으므로 S3가 넘긴 값을 쓴다.
+  useEffect(() => {
+    let active = true;
+    loadAppData()
+      .then((data) => {
+        if (!active) return;
+        const pending = data.pendingFeedback ?? fromParams(params);
+        if (!pending) {
+          router.replace('/');
+          return;
+        }
+        setResult({
+          ...pending,
+          kind: resultKind(pending.minutes, data.lightDates, pending.startDate),
+          lights: lightCount(data.lightDates),
+        });
+      })
+      .catch(() => {
+        if (active) router.replace('/');
+      });
+    return () => {
+      active = false;
+    };
+    // 화면에 들어올 때 한 번만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onAnswer = (answer: FeedbackAnswer) => {
+    if (!result || answered || saving.current) return;
+    saving.current = true;
+
+    let granted = false;
+    updateAppData((data) => {
+      // 저장된 최신 빛 기록으로 다시 판단한다
+      granted = shouldGrantLight(result.minutes, answer, data.lightDates, result.startDate);
+      return {
+        ...data,
+        lightDates: granted ? addLightDate(data.lightDates, result.startDate) : data.lightDates,
+        pendingFeedback: null,
+      };
+    })
+      .then((data) => setAnswered({ answer, granted, lights: lightCount(data.lightDates) }))
+      .catch(() => {
+        saving.current = false;
+        ToastAndroid.show('잠깐 문제가 생겼어요. 다시 눌러 줄래요?', ToastAndroid.SHORT);
+      });
+  };
+
+  if (!result) {
+    return <SafeAreaView style={styles.container} />;
+  }
+
+  const asks = result.kind !== 'short';
+  const text = answered
+    ? answerText(answered.answer, answered.granted)
+    : resultText(result.kind, result.minutes, result.completed);
+  const lights = answered ? answered.lights : result.lights;
+  // 모은 빛 방울은 그날 첫 빛일 때만, 답하기 전까지 반딧불이 아래에서 기다린다
+  const showDrop = result.kind === 'firstLight' && !answered;
+  const next = screenAfterResult(result.completed, answered?.granted ?? false);
+
+  const onNext = () => {
+    router.replace(next === 'done' ? '/done' : '/');
+  };
 
   return (
-    <PlaceholderScreen
-      title="S4 결과"
-      links={[
-        { label: '계속 → S5', href: '/done' },
-        { label: '홈으로 → S1', href: '/' },
-      ]}
-    >
-      <Text style={styles.info}>
-        {minutes ?? '?'}분 걸음 · {completed === '1' ? '10분 완료' : '중도 종료'}
-      </Text>
-    </PlaceholderScreen>
+    <SafeAreaView style={styles.container}>
+      <View style={styles.top}>
+        <Firefly stage={growthStage(lights)} glow={glowLevel(lights)} />
+        <View style={[styles.drop, !showDrop && styles.hidden]}>
+          <LightDrop
+            progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}
+            size={56}
+          />
+        </View>
+      </View>
+
+      <View style={styles.spacer} />
+
+      <Text style={styles.speaker}>반딧불이</Text>
+      <Text style={styles.line}>{text.line}</Text>
+      <Text style={styles.sub}>{text.sub}</Text>
+
+      {asks && !answered ? (
+        <View style={styles.actions}>
+          <Text style={styles.ask}>밖 공기 어땠어요?</Text>
+          {FEEDBACK_OPTIONS.map((option) => (
+            <Button
+              key={option.answer}
+              label={option.label}
+              variant="quiet"
+              onPress={() => onAnswer(option.answer)}
+            />
+          ))}
+        </View>
+      ) : (
+        <View style={styles.actions}>
+          <Button label={next === 'done' ? '계속' : '홈으로'} variant="quiet" onPress={onNext} />
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
+/** S3가 넘긴 값. 3분 미만이거나, S3에서 질문 저장에 실패했을 때 쓴다 */
+function fromParams(params: Params): { minutes: number; completed: boolean; startDate: string } | null {
+  const minutes = Number(params.minutes);
+  if (!Number.isInteger(minutes) || minutes < 0 || !isDateKey(params.startDate)) {
+    return null;
+  }
+  return { minutes, completed: params.completed === '1', startDate: params.startDate };
+}
+
 const styles = StyleSheet.create({
-  info: {
+  container: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 24,
+  },
+  top: {
+    alignItems: 'center',
+  },
+  drop: {
+    marginTop: -8,
+  },
+  hidden: {
+    opacity: 0,
+  },
+  spacer: {
+    flex: 1,
+  },
+  speaker: {
+    color: colors.muted,
+    fontSize: 12,
+    letterSpacing: 0.7,
+    marginBottom: 4,
+  },
+  line: {
+    color: colors.text,
+    fontSize: 21,
+    lineHeight: 32,
+  },
+  sub: {
+    color: colors.muted,
+    fontSize: 14,
+    marginTop: 6,
+  },
+  ask: {
     color: colors.text,
     fontSize: 16,
+    marginBottom: 4,
+  },
+  actions: {
+    gap: 8,
+    marginTop: 20,
   },
 });

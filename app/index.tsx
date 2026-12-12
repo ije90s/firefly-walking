@@ -45,6 +45,11 @@ export default function HomeScreen() {
               router.replace('/walk');
               return;
             }
+            // 답하지 않은 질문이 있으면 결과 화면에서 다시 묻는다 (D-024)
+            if (data.pendingFeedback) {
+              router.replace('/result');
+              return;
+            }
             const firstRun = !data.seen.intro;
             setHome({
               status: 'ready',
