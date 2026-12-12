@@ -1,12 +1,12 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
 import { LightDrop } from '../src/components/LightDrop';
-import { isDateKey } from '../src/rules/date';
+import { isDateKey, toDateKey } from '../src/rules/date';
 import { glowLevel, growthStage } from '../src/rules/growth';
 import {
   addLightDate,
@@ -31,6 +31,8 @@ type WalkResult = {
   startDate: string;
   /** 지금 누적 빛 */
   lights: number;
+  /** 산책한 날이 오늘인지. 아니면 대사에서 "오늘" 대신 "그날" (D-030) */
+  isToday: boolean;
 };
 
 /** 답한 뒤 */
@@ -63,6 +65,7 @@ export default function ResultScreen() {
           ...pending,
           kind: resultKind(pending.minutes, data.lightDates, pending.startDate),
           lights: lightCount(data.lightDates),
+          isToday: pending.startDate === toDateKey(new Date()),
         });
       })
       .catch(() => {
@@ -101,22 +104,38 @@ export default function ResultScreen() {
       });
   };
 
+  const next = screenAfterResult(result?.completed ?? false, answered?.granted ?? false);
+
+  const onNext = useCallback(() => {
+    router.replace(next === 'done' ? '/done' : '/');
+  }, [next]);
+
+  // [계속]·[홈으로] 버튼이 보이는지. 답한 뒤, 또는 질문이 없는 3분 미만 산책
+  const showsNext = answered !== null || result?.kind === 'short';
+
+  // Android 뒤로 가기 (D-030). 버튼이 보이면 그 버튼과 같다.
+  // 답하기 전에는 기본 동작(앱 닫기)에 맡긴다. 질문은 저장돼 있어 다음 실행 때 다시 묻는다
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (!showsNext) return false;
+        onNext();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [showsNext, onNext]),
+  );
+
   if (!result) {
     return <SafeAreaView style={styles.container} />;
   }
 
-  const asks = result.kind !== 'short';
   const text = answered
-    ? answerText(answered.answer, answered.granted)
-    : resultText(result.kind, result.minutes, result.completed);
+    ? answerText(answered.answer, answered.granted, result.isToday)
+    : resultText(result.kind, result.minutes, result.completed, result.isToday);
   const lights = answered ? answered.lights : result.lights;
   // 모은 빛 방울은 그날 첫 빛일 때만, 답하기 전까지 반딧불이 아래에서 기다린다
   const showDrop = result.kind === 'firstLight' && !answered;
-  const next = screenAfterResult(result.completed, answered?.granted ?? false);
-
-  const onNext = () => {
-    router.replace(next === 'done' ? '/done' : '/');
-  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -136,7 +155,7 @@ export default function ResultScreen() {
       <Text style={styles.line}>{text.line}</Text>
       <Text style={styles.sub}>{text.sub}</Text>
 
-      {asks && !answered ? (
+      {!showsNext ? (
         <View style={styles.actions}>
           <Text style={styles.ask}>밖 공기 어땠어요?</Text>
           {FEEDBACK_OPTIONS.map((option) => (
