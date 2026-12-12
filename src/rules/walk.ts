@@ -18,6 +18,22 @@ export function isWalkComplete(startedAt: number, now: number): boolean {
   return now - startedAt >= WALK_GOAL_MINUTES * MINUTE_MS;
 }
 
+/**
+ * 산책이 끝났을 때 걸은 분과 10분 완료 여부.
+ * 10분을 넘겨 끝나도 10분으로 센다. 화면을 꺼 두면 앱이 10분 되는 순간을 보지 못하고
+ * 다시 켰을 때(25분 뒤 등) 끝내게 되는데, 이때도 산책은 10분이다.
+ */
+export function walkOutcome(
+  startedAt: number,
+  endedAt: number,
+): { minutes: number; completed: boolean } {
+  const completed = isWalkComplete(startedAt, endedAt);
+  return {
+    minutes: completed ? WALK_GOAL_MINUTES : walkedMinutes(startedAt, endedAt),
+    completed,
+  };
+}
+
 /** 걸은 시간을 분으로 (소수 포함). 화면 표시용. 0보다 작아지지 않는다 */
 export function elapsedMinutesExact(startedAt: number, now: number): number {
   return Math.max(0, now - startedAt) / MINUTE_MS;

@@ -5,6 +5,7 @@ import {
   remainingClock,
   walkedMinutes,
   walkHint,
+  walkOutcome,
   walkProgress,
 } from './walk';
 
@@ -77,5 +78,20 @@ describe('walkHint', () => {
     expect(walkHint(0)).toBe('3분 뒤 빛 방울이 맺혀요');
     expect(walkHint(2.5)).toBe('1분 뒤 빛 방울이 맺혀요');
     expect(walkHint(3)).toBe('빛 방울이 맺혔어요. 10분이면 가득 차요.');
+  });
+});
+
+describe('walkOutcome', () => {
+  it('10분 전에 끝내면 걸은 분 (초는 버림), 완료 아님', () => {
+    expect(walkOutcome(START, at(2, 59))).toEqual({ minutes: 2, completed: false });
+    expect(walkOutcome(START, at(9, 59))).toEqual({ minutes: 9, completed: false });
+  });
+
+  it('10분에 끝나면 10분 완료', () => {
+    expect(walkOutcome(START, at(10))).toEqual({ minutes: 10, completed: true });
+  });
+
+  it('화면을 꺼 뒀다가 25분 뒤에 끝나도 10분', () => {
+    expect(walkOutcome(START, at(25))).toEqual({ minutes: 10, completed: true });
   });
 });

@@ -14,8 +14,8 @@ import {
   LIGHT_MIN_MINUTES,
   remainingClock,
   WALK_GOAL_MINUTES,
-  walkedMinutes,
   walkHint,
+  walkOutcome,
   walkProgress,
 } from '../src/rules/walk';
 import type { ActiveWalk } from '../src/storage/appData';
@@ -71,8 +71,8 @@ export default function WalkScreen() {
     if (ending.current) return;
     ending.current = true;
 
-    const minutes = walkedMinutes(startedAt, endedAt);
-    const completed = isWalkComplete(startedAt, endedAt);
+    // 10분을 넘겨 끝나도 10분으로 센다 (화면을 꺼 두면 10분 되는 순간을 놓친다)
+    const { minutes, completed } = walkOutcome(startedAt, endedAt);
     const goToResult = () =>
       router.replace({
         pathname: '/result',
@@ -82,10 +82,11 @@ export default function WalkScreen() {
     updateAppData((data) => ({
       ...data,
       activeWalk: null,
+      // 3분 미만은 질문이 없다. 이전 산책에서 답하지 않은 질문이 있으면 지우지 않는다
       pendingFeedback:
         minutes >= LIGHT_MIN_MINUTES
           ? { startDate: toDateKey(new Date(startedAt)), minutes, completed }
-          : null,
+          : data.pendingFeedback,
     }))
       // 저장에 실패해도 결과는 보여 준다. 산책 기록이 남아 있으면 다음 실행 때 S3가 다시 끝낸다
       .then(goToResult, goToResult);
