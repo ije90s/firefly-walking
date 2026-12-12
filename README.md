@@ -4,6 +4,8 @@
 
 반딧불이 캐릭터와 함께 짧은 산책을 시작하도록 돕는 Android 앱 (React Native, MVP 단계).
 
+프로젝트 소개 페이지: [반딧불이 산책 프로젝트](https://claude.ai/artifact/1oK9d8CPQmurfMTDgsTiDo) (문제 정의, 제품 규칙, 주요 결정, 기술 구조, 작업 방식, 진행 상황)
+
 ## 문서
 
 | 문서 | 내용 |
