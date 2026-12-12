@@ -7,6 +7,7 @@ import {
   screenAfterResult,
   shouldGrantLight,
 } from './light';
+import { MINUTE_MS } from './time';
 import { walkedMinutes } from './walk';
 
 // PRD §3 "빛·성장 규칙" 표의 경우를 하나씩 확인한다.
@@ -46,7 +47,7 @@ describe('3분 미만 종료', () => {
 
   it('2분 59초는 2분이라 3분 미만', () => {
     const start = new Date(2026, 11, 10, 12, 0).getTime();
-    const minutes = walkedMinutes(start, start + (2 * 60 + 59) * 1000);
+    const minutes = walkedMinutes(start, start + (2 + 59 / 60) * MINUTE_MS);
     expect(resultKind(minutes, [], TODAY)).toBe('short');
   });
 
