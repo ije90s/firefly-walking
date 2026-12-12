@@ -73,10 +73,16 @@ export default function WalkScreen() {
 
     // 10분을 넘겨 끝나도 10분으로 센다 (화면을 꺼 두면 10분 되는 순간을 놓친다)
     const { minutes, completed } = walkOutcome(startedAt, endedAt);
+    const startDate = toDateKey(new Date(startedAt));
     const goToResult = () =>
       router.replace({
         pathname: '/result',
-        params: { minutes: String(minutes), completed: completed ? '1' : '0' },
+        params: {
+          minutes: String(minutes),
+          completed: completed ? '1' : '0',
+          startDate,
+          startedAt: String(startedAt),
+        },
       });
 
     updateAppData((data) => ({
@@ -85,7 +91,7 @@ export default function WalkScreen() {
       // 3분 미만은 질문이 없다. 이전 산책에서 답하지 않은 질문이 있으면 지우지 않는다
       pendingFeedback:
         minutes >= LIGHT_MIN_MINUTES
-          ? { startDate: toDateKey(new Date(startedAt)), minutes, completed }
+          ? { startDate, minutes, completed }
           : data.pendingFeedback,
     }))
       // 저장에 실패해도 결과는 보여 준다. 산책 기록이 남아 있으면 다음 실행 때 S3가 다시 끝낸다

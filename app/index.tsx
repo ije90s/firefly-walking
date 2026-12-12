@@ -45,6 +45,11 @@ export default function HomeScreen() {
               router.replace('/walk');
               return;
             }
+            // 답하지 않은 질문이 있으면 결과 화면에서 다시 묻는다 (D-024)
+            if (data.pendingFeedback) {
+              router.replace('/result');
+              return;
+            }
             const firstRun = !data.seen.intro;
             setHome({
               status: 'ready',
@@ -92,15 +97,22 @@ export default function HomeScreen() {
   const onGo = () => {
     if (starting.current) return;
     starting.current = true;
-    updateAppData((data) =>
-      data.activeWalk
+    // 답하지 않은 질문이 있으면 새 산책 대신 결과 화면에서 먼저 묻는다 (D-024).
+    // 홈이 아직 읽는 중이거나 읽기에 실패했을 때 눌러도 이전 질문을 덮어쓰지 않는다
+    let target: '/walk' | '/result' = '/walk';
+    updateAppData((data) => {
+      if (data.pendingFeedback) {
+        target = '/result';
+        return data;
+      }
+      return data.activeWalk
         ? data
         : {
             ...data,
             activeWalk: { startedAt: Date.now(), stopPromptUsed: false, completionNotificationId: null },
-          },
-    )
-      .then(() => router.replace('/walk'))
+          };
+    })
+      .then(() => router.replace(target))
       .catch(() => {
         starting.current = false;
         ToastAndroid.show('잠깐 문제가 생겼어요. 다시 눌러 줄래요?', ToastAndroid.SHORT);
