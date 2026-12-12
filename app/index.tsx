@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { AppState, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../src/components/Button';
@@ -12,49 +12,72 @@ import { hasLightOn, lightCount } from '../src/rules/light';
 import { loadAppData, updateAppData } from '../src/storage/storage';
 import { colors } from '../src/theme';
 
-/** 홈에 필요한 값만 모은 것. 저장된 데이터에서 계산한다 */
-type HomeState = {
-  lights: number;
-  litToday: boolean;
-  firstRun: boolean;
-};
+/**
+ * 홈에 필요한 값. 저장된 데이터에서 계산한다.
+ * - loading: 읽는 중. 잠깐이므로 반딧불이와 대사를 비워 둔다
+ * - ready: 읽음
+ * - failed: 읽기 실패. 빛 숫자만 숨기고 반딧불이와 기본 대사는 보여 준다.
+ *   빛 0으로 보이면 빛이 줄어든 것처럼 읽힐 수 있다 (D-002)
+ */
+type HomeState =
+  | { status: 'loading' }
+  | { status: 'ready'; lights: number; litToday: boolean; firstRun: boolean }
+  | { status: 'failed' };
 
 // S1 홈. S2 산책 시작 안내는 별도 화면이 아니라 이 화면 위 시트다 (D-022).
 // 아직 없는 것 (2주 차): 알림 시간 진입점과 안내 말풍선, 권한 거부 배너, 반딧불이 터치 반응
 export default function HomeScreen() {
-  // 읽기 전에는 null. 그동안은 빛 표시와 대사를 비워 둔다
-  const [home, setHome] = useState<HomeState | null>(null);
+  const [home, setHome] = useState<HomeState>({ status: 'loading' });
 
-  // 홈에 들어올 때마다 다시 읽는다. S4·S5에서 빛을 받고 돌아오면 새 값이 보인다
+  // 홈에 들어올 때마다, 그리고 앱이 백그라운드에서 돌아올 때마다 다시 읽는다.
+  // S4·S5에서 빛을 받고 돌아오면 새 빛이 보이고, 날짜가 바뀌었으면 "오늘" 대사도 바뀐다.
   useFocusEffect(
     useCallback(() => {
       // 화면을 벗어난 뒤 읽기가 끝나면 setHome을 부르지 않는다
       let active = true;
 
-      loadAppData()
-        .then((data) => {
-          if (!active) return;
-          const firstRun = !data.seen.intro;
-          setHome({
-            lights: lightCount(data.lightDates),
-            litToday: hasLightOn(data.lightDates, toDateKey(new Date())),
-            firstRun,
+      const load = () => {
+        loadAppData()
+          .then((data) => {
+            if (!active) return;
+            const firstRun = !data.seen.intro;
+            setHome({
+              status: 'ready',
+              lights: lightCount(data.lightDates),
+              litToday: hasLightOn(data.lightDates, toDateKey(new Date())),
+              firstRun,
+            });
+            // 자기소개는 한 번만. 지금 화면에는 남기고, 다음에 읽을 때부터 안 보인다
+            if (firstRun) {
+              updateAppData((d) => ({ ...d, seen: { ...d.seen, intro: true } })).catch(() => {});
+            }
+          })
+          .catch(() => {
+            if (active) setHome({ status: 'failed' });
           });
-          // 자기소개는 한 번만. 지금 화면에는 남기고, 다음에 홈에 올 때부터 안 보인다
-          if (firstRun) {
-            updateAppData((d) => ({ ...d, seen: { ...d.seen, intro: true } })).catch(() => {});
-          }
-        })
-        // 읽기에 실패하면 빛 표시 없이 버튼만 보여 준다. 산책은 시작할 수 있다
-        .catch(() => {});
+      };
+
+      load();
+      // useFocusEffect는 다른 화면에서 돌아올 때만 돈다. 앱이 앞으로 돌아오는 것은 AppState로 안다
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') load();
+      });
 
       return () => {
         active = false;
+        subscription.remove();
       };
     }, []),
   );
 
-  const message = home ? homeMessage(home.litToday, home.firstRun) : null;
+  // 읽기 실패면 빛 0개 모습(1단계)과 기본 대사
+  const lights = home.status === 'ready' ? home.lights : 0;
+  const message =
+    home.status === 'ready'
+      ? homeMessage(home.litToday, home.firstRun)
+      : home.status === 'failed'
+        ? homeMessage(false, false)
+        : null;
 
   const onGo = () => {
     router.push('/walk');
@@ -69,7 +92,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.stats}>
-        {home && (
+        {home.status === 'ready' && (
           <>
             <View style={styles.lights}>
               <View style={styles.dot} />
@@ -81,7 +104,9 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.stage}>
-        {home && <Firefly stage={growthStage(home.lights)} glow={glowLevel(home.lights)} />}
+        {home.status !== 'loading' && (
+          <Firefly stage={growthStage(lights)} glow={glowLevel(lights)} />
+        )}
       </View>
 
       <View>
