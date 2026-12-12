@@ -1,4 +1,4 @@
-import { answerText, FEEDBACK_OPTIONS, resultText } from './result';
+import { answerText, doneNextStageText, FEEDBACK_OPTIONS, resultText } from './result';
 
 describe('resultText', () => {
   it('3분 미만은 칭찬만', () => {
@@ -76,5 +76,24 @@ describe('어제 산책에 오늘 답할 때 (D-030)', () => {
 describe('FEEDBACK_OPTIONS', () => {
   it('항상 3개, 이 순서 (D-013)', () => {
     expect(FEEDBACK_OPTIONS.map((o) => o.label)).toEqual(['상쾌했어', '그냥 그랬어', '사실 못 나갔어']);
+  });
+});
+
+describe('doneNextStageText (D-028)', () => {
+  it.each([
+    [1, '다음 모습까지 빛 2개'],
+    [3, '다음 모습까지 빛 7개'],
+    [29, '다음 모습까지 빛 1개'],
+  ])('빛 %i개면 "%s"', (lights, text) => {
+    expect(doneNextStageText(lights)).toBe(text);
+  });
+
+  it('빛 30개에 처음 닿은 날만 "가장 밝은 모습이 되었어요"', () => {
+    expect(doneNextStageText(30)).toBe('가장 밝은 모습이 되었어요');
+  });
+
+  it('그 뒤로는 문구 없음', () => {
+    expect(doneNextStageText(31)).toBe('');
+    expect(doneNextStageText(50)).toBe('');
   });
 });
