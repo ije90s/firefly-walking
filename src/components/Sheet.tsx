@@ -12,8 +12,11 @@ export type SheetProps = {
   primary: { label: string; onPress: () => void };
   /** 보조 버튼. 없으면 버튼 하나 */
   secondary?: { label: string; onPress: () => void };
-  /** 뒤로 가기나 바깥을 눌렀을 때. 화면이 정한다 */
-  onDismiss: () => void;
+  /**
+   * 뒤로 가기나 바깥을 눌렀을 때. 없으면 둘 다 무시하고, 버튼을 눌러야만 닫힌다
+   * ([그만하기] 확인, D-029)
+   */
+  onDismiss?: () => void;
 };
 
 /**
@@ -31,16 +34,20 @@ export function Sheet({ visible, line, primary, secondary, onDismiss }: SheetPro
       // 시스템 바 아래까지 덮는다. 아래 시스템 버튼 영역만큼은 안쪽 여백으로 비워 둔다
       statusBarTranslucent
       navigationBarTranslucent
-      // Android 뒤로 가기
-      onRequestClose={onDismiss}
+      // Android 뒤로 가기. onDismiss가 없으면 아무것도 하지 않는다
+      onRequestClose={() => onDismiss?.()}
     >
       <View style={styles.root}>
-        <Pressable
-          style={styles.backdrop}
-          onPress={onDismiss}
-          accessibilityLabel="닫기"
-          accessibilityRole="button"
-        />
+        {onDismiss ? (
+          <Pressable
+            style={styles.backdrop}
+            onPress={onDismiss}
+            accessibilityLabel="닫기"
+            accessibilityRole="button"
+          />
+        ) : (
+          <View style={styles.backdrop} />
+        )}
         <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
           <Text style={styles.speaker}>반딧불이</Text>
           <Text style={styles.line}>{line}</Text>

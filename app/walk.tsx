@@ -191,8 +191,7 @@ export default function WalkScreen() {
         line={prompt?.line.text ?? ''}
         primary={{ label: '계속 걷기', onPress: onContinue }}
         secondary={{ label: '그만할래요', onPress: onConfirmStop }}
-        // 확인 창에서 뒤로 가기나 바깥을 누르면 창만 닫고 계속 걷는다
-        onDismiss={onContinue}
+        // onDismiss를 주지 않아 뒤로 가기와 바깥 누르기는 무시한다. 두 버튼 중 하나를 골라야 닫힌다 (D-029)
       />
     </SafeAreaView>
   );
