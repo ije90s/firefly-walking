@@ -3,6 +3,7 @@ import {
   laterAfterAsk,
   laterReaction,
   laterTime,
+  needsNotificationIntro,
   permissionState,
   shouldShowStartSheet,
 } from './notification';
@@ -24,24 +25,41 @@ describe('permissionState (D-031)', () => {
   });
 });
 
-describe('laterReaction (D-021)', () => {
+const notAsked = { permission: 'notAsked', asked: false } as const;
+const grantedIntroduced = { permission: 'granted', asked: true } as const;
+// Android 12 이하, 또는 휴대폰 설정에서 먼저 켬: 권한은 있지만 안내한 적 없음
+const grantedNotIntroduced = { permission: 'granted', asked: false } as const;
+const denied = { permission: 'denied', asked: true } as const;
+
+describe('needsNotificationIntro (D-032)', () => {
+  it('안내한 적 없으면 권한이 이미 켜져 있어도 안내한다', () => {
+    expect(needsNotificationIntro(notAsked)).toBe(true);
+    expect(needsNotificationIntro(grantedNotIntroduced)).toBe(true);
+  });
+
+  it('안내했으면 허용·거부와 관계없이 다시 안내하지 않는다', () => {
+    expect(needsNotificationIntro(grantedIntroduced)).toBe(false);
+    expect(needsNotificationIntro(denied)).toBe(false);
+  });
+});
+
+describe('laterReaction (D-021, D-032)', () => {
   it('허용됨: 30분 뒤를 약속하고 다시 알림을 예약한다', () => {
-    expect(laterReaction('granted')).toEqual({
+    expect(laterReaction(grantedIntroduced)).toEqual({
       kind: 'toast',
       text: '30분 뒤에 다시 부를게요',
       schedule: true,
     });
   });
 
-  it('아직 안 물음: 30분 뒤와 매일 점심을 안내한 뒤 묻는다', () => {
-    expect(laterReaction('notAsked')).toEqual({
-      kind: 'ask',
-      line: '30분 뒤에, 그리고 매일 점심에도 불러줄게요',
-    });
+  it('아직 안내 안 함: 30분 뒤와 매일 점심을 안내한 뒤 묻는다 (권한이 이미 켜져 있어도)', () => {
+    const ask = { kind: 'ask', line: '30분 뒤에, 그리고 매일 점심에도 불러줄게요' };
+    expect(laterReaction(notAsked)).toEqual(ask);
+    expect(laterReaction(grantedNotIntroduced)).toEqual(ask);
   });
 
   it('거부됨: 약속 없이 인사만, 예약하지 않는다', () => {
-    expect(laterReaction('denied')).toEqual({
+    expect(laterReaction(denied)).toEqual({
       kind: 'toast',
       text: '언제든 다시 와요',
       schedule: false,
@@ -54,11 +72,12 @@ describe('laterReaction (D-021)', () => {
   });
 });
 
-describe('shouldShowStartSheet', () => {
-  it('아직 안 물었을 때만 S2 시트를 띄운다', () => {
-    expect(shouldShowStartSheet('notAsked')).toBe(true);
-    expect(shouldShowStartSheet('granted')).toBe(false);
-    expect(shouldShowStartSheet('denied')).toBe(false);
+describe('shouldShowStartSheet (D-032)', () => {
+  it('아직 안내하지 않았을 때만 S2 시트를 띄운다', () => {
+    expect(shouldShowStartSheet(notAsked)).toBe(true);
+    expect(shouldShowStartSheet(grantedNotIntroduced)).toBe(true);
+    expect(shouldShowStartSheet(grantedIntroduced)).toBe(false);
+    expect(shouldShowStartSheet(denied)).toBe(false);
   });
 });
 

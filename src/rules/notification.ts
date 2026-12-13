@@ -21,13 +21,30 @@ export function permissionState(granted: boolean, asked: boolean): NotificationP
   return asked ? 'denied' : 'notAsked';
 }
 
+/**
+ * 알림 안내 상태.
+ * - permission: 권한 상태
+ * - asked: 알림 안내("매일 점심에도 불러줄게요")를 하고 권한을 물은 적이 있는지 (D-031, D-032)
+ */
+export type NotificationStatus = { permission: NotificationPermission; asked: boolean };
+
+/**
+ * 알림 안내 시트를 보여 줄지 (D-032).
+ * 아직 안내하지 않았으면 권한이 이미 켜져 있어도 보여 준다 (Android 12 이하, 설정에서 먼저 켬).
+ * 매일 리마인드는 이 안내 뒤에만 켜서 말하지 않은 알림이 오지 않게 한다 (D-020).
+ * 거부됨은 이미 물어본 것이라 다시 보여 주지 않는다 (D-021).
+ */
+export function needsNotificationIntro(status: NotificationStatus): boolean {
+  return !status.asked;
+}
+
 /** [나중에] 뒤 다시 알림까지 (분) */
 export const LATER_MINUTES = 30;
 
 /**
  * [나중에]를 눌렀을 때 (D-021).
  * - toast: 권한 상태가 정해져 있으면 바로 보여 줄 말
- * - ask: 아직 안 물었으면 이 말을 시트로 보여 준 뒤 권한을 묻는다
+ * - ask: 아직 안내하지 않았으면 이 말을 시트로 보여 준 뒤 권한을 묻는다 (D-032)
  * - schedule: 30분 뒤 다시 알림을 예약하는지. 보낼 수 없는 알림은 약속하지 않는다
  */
 export type LaterReaction =
@@ -37,15 +54,13 @@ export type LaterReaction =
 export const LATER_PROMISE = '30분 뒤에 다시 부를게요';
 export const LATER_NO_PROMISE = '언제든 다시 와요';
 
-export function laterReaction(permission: NotificationPermission): LaterReaction {
-  switch (permission) {
-    case 'granted':
-      return { kind: 'toast', text: LATER_PROMISE, schedule: true };
-    case 'notAsked':
-      return { kind: 'ask', line: '30분 뒤에, 그리고 매일 점심에도 불러줄게요' };
-    case 'denied':
-      return { kind: 'toast', text: LATER_NO_PROMISE, schedule: false };
+export function laterReaction(status: NotificationStatus): LaterReaction {
+  if (needsNotificationIntro(status)) {
+    return { kind: 'ask', line: '30분 뒤에, 그리고 매일 점심에도 불러줄게요' };
   }
+  return status.permission === 'granted'
+    ? { kind: 'toast', text: LATER_PROMISE, schedule: true }
+    : { kind: 'toast', text: LATER_NO_PROMISE, schedule: false };
 }
 
 /** [나중에] 시트에서 권한을 물은 뒤 보여 줄 말. 허용하면 다시 알림을 예약한다 */
@@ -56,13 +71,13 @@ export function laterAfterAsk(granted: boolean): { text: string; schedule: boole
 }
 
 /**
- * S2 산책 시작 안내 시트를 보여 줄지 (D-022).
- * 이 시트는 권한을 묻기 위한 안내라서 아직 안 물었을 때만 띄운다.
- * [나중에]에서 먼저 물었다면 첫 산책이어도 띄우지 않는다. 거부한 사람에게
+ * S2 산책 시작 안내 시트를 보여 줄지 (D-022, D-032).
+ * 이 시트는 알림 안내라서 아직 안내하지 않았을 때만 띄운다.
+ * [나중에]에서 먼저 안내했다면 첫 산책이어도 띄우지 않는다. 거부한 사람에게
  * "10분 되면 알려줄게요"라고 약속하지 않기 위해서다 (D-021).
  */
-export function shouldShowStartSheet(permission: NotificationPermission): boolean {
-  return permission === 'notAsked';
+export function shouldShowStartSheet(status: NotificationStatus): boolean {
+  return needsNotificationIntro(status);
 }
 
 export const START_SHEET_LINE = '10분 되면 알려주고, 매일 점심에도 불러줄게요';

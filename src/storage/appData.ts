@@ -63,8 +63,9 @@ export type AppData = {
   /** [나중에] 뒤 30분 다시 알림 ID. 예약은 1개만 */
   laterNotificationId: string | null;
   /**
-   * 시스템 알림 권한 팝업을 띄운 적이 있는지 (D-031).
-   * Android는 "아직 안 물음"과 "거부됨"을 구분해 알려 주지 않아서 앱이 직접 기억한다
+   * 알림 안내 시트에서 권한을 물은 적이 있는지 (D-031, D-032).
+   * Android는 "아직 안 물음"과 "거부됨"을 구분해 알려 주지 않아서 앱이 직접 기억한다.
+   * 권한이 이미 켜져 있어 팝업이 뜨지 않아도 안내했으면 true
    */
   notificationAsked: boolean;
   seen: SeenFlags;

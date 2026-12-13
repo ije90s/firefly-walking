@@ -11,7 +11,7 @@ import {
   laterTime,
   NOTIFICATION_TEXT,
   type NotificationKind,
-  type NotificationPermission,
+  type NotificationStatus,
   permissionState,
 } from '../rules/notification';
 import { loadAppData, updateAppData } from '../storage/storage';
@@ -44,19 +44,23 @@ function ensureChannel(): Promise<unknown> {
   });
 }
 
-/** 지금 알림 권한 상태 (D-021, D-031). 허용 여부는 매번 실제 권한을 확인한다 */
-export async function getNotificationPermission(): Promise<NotificationPermission> {
+/** 지금 알림 권한 상태와 안내 여부 (D-021, D-031, D-032). 허용 여부는 매번 실제 권한을 확인한다 */
+export async function getNotificationStatus(): Promise<NotificationStatus> {
   const [{ granted }, data] = await Promise.all([
     Notifications.getPermissionsAsync(),
     loadAppData(),
   ]);
-  return permissionState(granted, data.notificationAsked);
+  return {
+    permission: permissionState(granted, data.notificationAsked),
+    asked: data.notificationAsked,
+  };
 }
 
 /**
- * 시스템 알림 권한 팝업을 띄운다. 허용했으면 true.
+ * 알림 안내 시트의 [좋아요] 뒤에 부른다. 시스템 알림 권한 팝업을 띄우고, 허용됐으면 true.
  * 팝업 전에 "물어본 적 있음"을 저장한다 (D-031). 팝업 중에 앱이 꺼져도 다음에 다시 조르지 않는다.
- * 허용하면 매일 리마인드를 켠다 (D-020).
+ * 권한이 이미 켜져 있으면 팝업 없이 true가 온다 (D-032).
+ * 허용됐으면 매일 리마인드를 켠다 (D-020).
  */
 export async function requestNotificationPermission(): Promise<boolean> {
   await ensureChannel();
@@ -94,7 +98,7 @@ export async function cancelNotification(id: string | null): Promise<void> {
 
 /** 10분 완료 알림을 예약한다 (D-016). 권한이 없으면 예약하지 않고 null */
 export async function scheduleCompletion(startedAt: number): Promise<string | null> {
-  if ((await getNotificationPermission()) !== 'granted') return null;
+  if ((await getNotificationStatus()).permission !== 'granted') return null;
   return scheduleOnce('completion', completionTime(startedAt));
 }
 

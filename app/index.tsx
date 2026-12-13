@@ -9,7 +9,7 @@ import { Sheet } from '../src/components/Sheet';
 import {
   cancelLater,
   cancelNotification,
-  getNotificationPermission,
+  getNotificationStatus,
   requestNotificationPermission,
   scheduleCompletion,
   scheduleLater,
@@ -22,7 +22,7 @@ import {
   LATER_NO_PROMISE,
   laterAfterAsk,
   laterReaction,
-  type NotificationPermission,
+  type NotificationStatus,
   shouldShowStartSheet,
   START_SHEET_LINE,
   START_SHEET_SUB,
@@ -50,8 +50,8 @@ function toast(text: string) {
 }
 
 /** 권한 상태를 읽지 못하면 "거부됨"처럼 다룬다. 묻지도 약속하지도 않는다 (D-021) */
-function readPermission(): Promise<NotificationPermission> {
-  return getNotificationPermission().catch(() => 'denied' as const);
+function readNotificationStatus(): Promise<NotificationStatus> {
+  return getNotificationStatus().catch(() => ({ permission: 'denied' as const, asked: true }));
 }
 
 // S1 홈. S2 산책 시작 안내는 별도 화면이 아니라 이 화면 위 시트다 (D-022).
@@ -168,11 +168,11 @@ export default function HomeScreen() {
     router.replace(target);
   };
 
-  // [지금 나가기]. 알림 권한을 아직 안 물었으면 S2 시트로 안내한 뒤 묻는다 (D-020, D-022)
+  // [지금 나가기]. 알림 안내를 아직 안 했으면 S2 시트로 안내한 뒤 묻는다 (D-020, D-022, D-032)
   const onGo = async () => {
     if (busy.current) return;
     busy.current = true;
-    if (shouldShowStartSheet(await readPermission())) {
+    if (shouldShowStartSheet(await readNotificationStatus())) {
       openSheet({ kind: 'start' });
       busy.current = false;
       return;
@@ -206,7 +206,7 @@ export default function HomeScreen() {
     if (busy.current) return;
     busy.current = true;
     try {
-      const reaction = laterReaction(await readPermission());
+      const reaction = laterReaction(await readNotificationStatus());
       if (reaction.kind === 'ask') {
         openSheet({ kind: 'later', line: reaction.line });
         return;
