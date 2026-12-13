@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../src/components/Button';
 import { LightDrop } from '../src/components/LightDrop';
 import { Sheet } from '../src/components/Sheet';
+import { cancelNotification } from '../src/notifications/notifications';
 import { toDateKey } from '../src/rules/date';
 import { pickStopLine, type StopLine, type StopLineId } from '../src/rules/stopLine';
 import {
@@ -85,17 +86,28 @@ export default function WalkScreen() {
         },
       });
 
-    updateAppData((data) => ({
-      ...data,
-      activeWalk: null,
-      // 3분 미만은 질문이 없다. 이전 산책에서 답하지 않은 질문이 있으면 지우지 않는다
-      pendingFeedback:
-        minutes >= LIGHT_MIN_MINUTES
-          ? { startDate, minutes, completed }
-          : data.pendingFeedback,
-    }))
+    // 10분 완료 알림을 취소한다. 중도 종료면 필요 없고 (D-016),
+    // 10분에 앱을 보고 있어 여기서 끝내는 경우에도 알림이 겹쳐 오지 않게 한다
+    let completionId: string | null = null;
+    const afterSave = () => {
+      cancelNotification(completionId).catch(() => {});
+      goToResult();
+    };
+
+    updateAppData((data) => {
+      completionId = data.activeWalk?.completionNotificationId ?? null;
+      return {
+        ...data,
+        activeWalk: null,
+        // 3분 미만은 질문이 없다. 이전 산책에서 답하지 않은 질문이 있으면 지우지 않는다
+        pendingFeedback:
+          minutes >= LIGHT_MIN_MINUTES
+            ? { startDate, minutes, completed }
+            : data.pendingFeedback,
+      };
+    })
       // 저장에 실패해도 결과는 보여 준다. 산책 기록이 남아 있으면 다음 실행 때 S3가 다시 끝낸다
-      .then(goToResult, goToResult);
+      .then(afterSave, afterSave);
   }, []);
 
   // 10분이 되면 끝낸다. 확인 창이 떠 있으면 멈춘 상태라 기다린다

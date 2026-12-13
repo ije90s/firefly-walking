@@ -8,6 +8,8 @@ export type SheetProps = {
   visible: boolean;
   /** 반딧불이 대사 */
   line: string;
+  /** 대사 아래 작은 글. 없으면 보여 주지 않는다 */
+  sub?: string;
   /** 주요 버튼 */
   primary: { label: string; onPress: () => void };
   /** 보조 버튼. 없으면 버튼 하나 */
@@ -23,7 +25,7 @@ export type SheetProps = {
  * 아래에서 올라오는 반딧불이 시트 (D-022).
  * [그만하기] 확인, S2 산책 시작 안내, [나중에]와 알림 시간의 권한 안내가 같은 모양을 쓴다.
  */
-export function Sheet({ visible, line, primary, secondary, onDismiss }: SheetProps) {
+export function Sheet({ visible, line, sub, primary, secondary, onDismiss }: SheetProps) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -51,6 +53,7 @@ export function Sheet({ visible, line, primary, secondary, onDismiss }: SheetPro
         <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
           <Text style={styles.speaker}>반딧불이</Text>
           <Text style={styles.line}>{line}</Text>
+          {sub && <Text style={styles.sub}>{sub}</Text>}
           <View style={styles.actions}>
             <Button label={primary.label} onPress={primary.onPress} />
             {secondary && (
@@ -89,6 +92,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 18,
     lineHeight: 28,
+  },
+  sub: {
+    color: colors.muted,
+    fontSize: 14,
+    marginTop: 6,
   },
   actions: {
     gap: 8,

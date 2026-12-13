@@ -5,10 +5,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
+import { Sheet } from '../src/components/Sheet';
+import {
+  cancelLater,
+  cancelNotification,
+  getNotificationPermission,
+  requestNotificationPermission,
+  scheduleCompletion,
+  scheduleLater,
+} from '../src/notifications/notifications';
 import { toDateKey } from '../src/rules/date';
 import { glowLevel, growthStage } from '../src/rules/growth';
 import { homeMessage, homeNextStageText } from '../src/rules/home';
 import { hasLightOn, lightCount } from '../src/rules/light';
+import {
+  LATER_NO_PROMISE,
+  laterAfterAsk,
+  laterReaction,
+  type NotificationPermission,
+  shouldShowStartSheet,
+  START_SHEET_LINE,
+  START_SHEET_SUB,
+} from '../src/rules/notification';
 import { loadAppData, updateAppData } from '../src/storage/storage';
 import { colors } from '../src/theme';
 
@@ -24,10 +42,29 @@ type HomeState =
   | { status: 'ready'; lights: number; litToday: boolean; firstRun: boolean }
   | { status: 'failed' };
 
+/** 홈 위에 띄우는 시트 (D-022). start: S2 산책 시작 안내, later: [나중에] 권한 안내 */
+type HomeSheet = { kind: 'start' } | { kind: 'later'; line: string };
+
+function toast(text: string) {
+  ToastAndroid.show(text, ToastAndroid.SHORT);
+}
+
+/** 권한 상태를 읽지 못하면 "거부됨"처럼 다룬다. 묻지도 약속하지도 않는다 (D-021) */
+function readPermission(): Promise<NotificationPermission> {
+  return getNotificationPermission().catch(() => 'denied' as const);
+}
+
 // S1 홈. S2 산책 시작 안내는 별도 화면이 아니라 이 화면 위 시트다 (D-022).
 // 아직 없는 것 (2주 차): 알림 시간 진입점과 안내 말풍선, 권한 거부 배너, 반딧불이 터치 반응
 export default function HomeScreen() {
   const [home, setHome] = useState<HomeState>({ status: 'loading' });
+  // 닫힐 때 내려가는 동안 글이 바뀌지 않도록 내용은 남겨 두고 열림만 끈다
+  const [sheet, setSheet] = useState<HomeSheet>({ kind: 'start' });
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const openSheet = (next: HomeSheet) => {
+    setSheet(next);
+    setSheetOpen(true);
+  };
 
   // 홈에 들어올 때마다, 그리고 앱이 백그라운드에서 돌아올 때마다 다시 읽는다.
   // S4·S5에서 빛을 받고 돌아오면 새 빛이 보이고, 날짜가 바뀌었으면 "오늘" 대사도 바뀐다.
@@ -89,40 +126,108 @@ export default function HomeScreen() {
         ? homeMessage(false, false)
         : null;
 
-  // 두 번 눌러도 산책은 한 번만 시작한다
+  // 두 번 눌러도 산책은 한 번만 시작한다. [나중에]도 처리 중에는 다시 받지 않는다
   const starting = useRef(false);
+  const laterBusy = useRef(false);
 
   // 시작 시각을 저장하고 산책 화면으로 간다. 홈을 남기지 않아 S3에서 뒤로 가기로 홈에 오지 않는다 (D-018).
-  // 아직 없는 것: S2 첫 산책 안내 시트, 10분 완료 알림 예약 (2주 차, 알림과 함께)
-  const onGo = () => {
-    if (starting.current) return;
-    starting.current = true;
+  // 10분 완료 알림은 저장 전에 예약해 산책 기록과 알림 ID를 한 번에 저장한다 (D-016).
+  const startWalk = async () => {
+    const startedAt = Date.now();
+    const completionId = await scheduleCompletion(startedAt).catch(() => null);
     // 답하지 않은 질문이 있으면 새 산책 대신 결과 화면에서 먼저 묻는다 (D-024).
     // 홈이 아직 읽는 중이거나 읽기에 실패했을 때 눌러도 이전 질문을 덮어쓰지 않는다
     let target: '/walk' | '/result' = '/walk';
-    updateAppData((data) => {
-      if (data.pendingFeedback) {
-        target = '/result';
-        return data;
-      }
-      return data.activeWalk
-        ? data
-        : {
-            ...data,
-            activeWalk: { startedAt: Date.now(), stopPromptUsed: false, completionNotificationId: null },
-          };
-    })
-      .then(() => router.replace(target))
-      .catch(() => {
-        starting.current = false;
-        ToastAndroid.show('잠깐 문제가 생겼어요. 다시 눌러 줄래요?', ToastAndroid.SHORT);
+    let started = false;
+    try {
+      await updateAppData((data) => {
+        if (data.pendingFeedback) {
+          target = '/result';
+          return data;
+        }
+        if (data.activeWalk) return data;
+        started = true;
+        return {
+          ...data,
+          activeWalk: { startedAt, stopPromptUsed: false, completionNotificationId: completionId },
+        };
       });
+    } catch {
+      await cancelNotification(completionId);
+      starting.current = false;
+      toast('잠깐 문제가 생겼어요. 다시 눌러 줄래요?');
+      return;
+    }
+    if (started) {
+      // 산책을 시작하면 [나중에] 다시 알림은 필요 없다 (D-017)
+      cancelLater().catch(() => {});
+    } else {
+      // 새 산책을 시작하지 않았으면 방금 예약한 알림도 필요 없다
+      await cancelNotification(completionId);
+    }
+    router.replace(target);
   };
 
-  // 임시: 알림이 없는 지금은 "거부됨"과 같게 약속 없이 인사만 한다 (D-021).
-  // 2주 차에 알림 권한에 따라 30분 다시 알림 예약 또는 권한 요청으로 바꾼다.
-  const onLater = () => {
-    ToastAndroid.show('언제든 다시 와요', ToastAndroid.SHORT);
+  // [지금 나가기]. 알림 권한을 아직 안 물었으면 S2 시트로 안내한 뒤 묻는다 (D-020, D-022)
+  const onGo = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    if (shouldShowStartSheet(await readPermission())) {
+      openSheet({ kind: 'start' });
+      starting.current = false;
+      return;
+    }
+    await startWalk();
+  };
+
+  // S2 [좋아요]: 권한을 묻고, 허용·거부와 관계없이 산책을 시작한다
+  const onStartSheetOk = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    // 시스템 팝업이 시트 위에 겹치지 않도록 먼저 닫는다
+    setSheetOpen(false);
+    await requestNotificationPermission().catch(() => false);
+    await startWalk();
+  };
+
+  // 30분 다시 알림을 예약하고 약속한다. 예약에 실패하면 약속하지 않는다 (D-021)
+  const promiseLater = async () => {
+    try {
+      await scheduleLater();
+      return true;
+    } catch {
+      toast(LATER_NO_PROMISE);
+      return false;
+    }
+  };
+
+  // [나중에]. 알림 권한에 따라 약속, 권한 안내, 인사만 (D-021)
+  const onLater = async () => {
+    if (laterBusy.current) return;
+    laterBusy.current = true;
+    try {
+      const reaction = laterReaction(await readPermission());
+      if (reaction.kind === 'ask') {
+        openSheet({ kind: 'later', line: reaction.line });
+        return;
+      }
+      if (!reaction.schedule || (await promiseLater())) toast(reaction.text);
+    } finally {
+      laterBusy.current = false;
+    }
+  };
+
+  // [나중에] 시트 [좋아요]: 권한을 묻고, 허용하면 30분 뒤를 약속한다
+  const onLaterSheetOk = async () => {
+    if (laterBusy.current) return;
+    laterBusy.current = true;
+    setSheetOpen(false);
+    try {
+      const after = laterAfterAsk(await requestNotificationPermission().catch(() => false));
+      if (!after.schedule || (await promiseLater())) toast(after.text);
+    } finally {
+      laterBusy.current = false;
+    }
   };
 
   return (
@@ -156,6 +261,15 @@ export default function HomeScreen() {
         <Button label="지금 나가기" onPress={onGo} />
         <Button label="나중에" variant="ghost" onPress={onLater} />
       </View>
+
+      {/* 뒤로 가기나 바깥을 누르면 시트만 닫는다. 산책을 시작하거나 권한을 묻지 않는다 */}
+      <Sheet
+        visible={sheetOpen}
+        line={sheet.kind === 'later' ? sheet.line : START_SHEET_LINE}
+        sub={sheet.kind === 'start' ? START_SHEET_SUB : undefined}
+        primary={{ label: '좋아요', onPress: sheet.kind === 'later' ? onLaterSheetOk : onStartSheetOk }}
+        onDismiss={() => setSheetOpen(false)}
+      />
     </SafeAreaView>
   );
 }
