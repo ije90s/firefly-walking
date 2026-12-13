@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../src/components/Button';
 import { LightDrop } from '../src/components/LightDrop';
 import { Sheet } from '../src/components/Sheet';
+import { cancelNotification } from '../src/notifications/notifications';
 import { toDateKey } from '../src/rules/date';
 import { pickStopLine, type StopLine, type StopLineId } from '../src/rules/stopLine';
 import {
@@ -32,7 +33,7 @@ let lastStopLineId: StopLineId | null = null;
 type StopPrompt = { line: StopLine; pausedAt: number };
 
 // S3 산책 중. 반딧불이는 그리지 않고 빛 방울만 크게 보여 준다 (D-014).
-// 아직 없는 것: 10분 완료 알림 예약·취소 (2주 차), 1분마다 반짝임과 3분 빛 고리 (반딧불이 그림과 함께)
+// 아직 없는 것: 1분마다 반짝임과 3분 빛 고리 (반딧불이 그림과 함께)
 export default function WalkScreen() {
   const [walk, setWalk] = useState<ActiveWalk | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -67,9 +68,10 @@ export default function WalkScreen() {
   }, []);
 
   // 산책을 끝내고 S4로 간다. 3분 이상이면 답하기 전 질문을 저장한다 (D-024)
-  const finish = useCallback((startedAt: number, endedAt: number) => {
+  const finish = useCallback((ended: ActiveWalk, endedAt: number) => {
     if (ending.current) return;
     ending.current = true;
+    const { startedAt } = ended;
 
     // 10분을 넘겨 끝나도 10분으로 센다 (화면을 꺼 두면 10분 되는 순간을 놓친다)
     const { minutes, completed } = walkOutcome(startedAt, endedAt);
@@ -84,6 +86,11 @@ export default function WalkScreen() {
           startedAt: String(startedAt),
         },
       });
+
+    // 10분 완료 알림을 취소한다. 중도 종료면 필요 없고 (D-016),
+    // 10분에 앱을 보고 있어 여기서 끝내는 경우에도 알림이 겹쳐 오지 않게 한다.
+    // 화면이 읽어 둔 ID로 취소하므로 아래 저장이 실패해도 취소된다
+    cancelNotification(ended.completionNotificationId).catch(() => {});
 
     updateAppData((data) => ({
       ...data,
@@ -101,7 +108,7 @@ export default function WalkScreen() {
   // 10분이 되면 끝낸다. 확인 창이 떠 있으면 멈춘 상태라 기다린다
   useEffect(() => {
     if (walk && !prompt && isWalkComplete(walk.startedAt, now)) {
-      finish(walk.startedAt, now);
+      finish(walk, now);
     }
   }, [walk, prompt, now, finish]);
 
@@ -111,7 +118,7 @@ export default function WalkScreen() {
     const pressedAt = Date.now();
 
     if (walk.stopPromptUsed || isWalkComplete(walk.startedAt, pressedAt)) {
-      finish(walk.startedAt, pressedAt);
+      finish(walk, pressedAt);
       return;
     }
 
@@ -147,7 +154,7 @@ export default function WalkScreen() {
     if (!walk || !prompt) return;
     const { pausedAt } = prompt;
     setPrompt(null);
-    finish(walk.startedAt, pausedAt);
+    finish(walk, pausedAt);
   };
 
   if (!walk) {

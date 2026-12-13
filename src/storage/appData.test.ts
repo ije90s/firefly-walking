@@ -27,6 +27,7 @@ describe('parseAppData', () => {
       pendingFeedback: { startDate: '2026-12-11', minutes: 7, completed: false },
       reminder: { enabled: true, hour: 8, minute: 5, notificationId: 'r1' },
       laterNotificationId: 'l1',
+      notificationAsked: true,
       seen: { intro: true, startSheet: true, reminderTip: false, permissionBanner: true },
     };
     expect(parseAppData(JSON.stringify(saved))).toEqual(saved);
@@ -57,6 +58,28 @@ describe('parseAppData', () => {
     expect(data.reminder).toEqual({ enabled: true, hour: 12, minute: 30, notificationId: null });
     expect(data.laterNotificationId).toBeNull();
     expect(data.seen).toEqual(createDefaultAppData().seen);
+  });
+
+  it('버전 1 데이터는 빛 기록을 그대로 두고 notificationAsked만 false로 채워 읽는다', () => {
+    const v1 = {
+      version: 1,
+      lightDates: ['2026-12-10', '2026-12-11'],
+      activeWalk: null,
+      pendingFeedback: { startDate: '2026-12-11', minutes: 7, completed: false },
+      reminder: { enabled: false, hour: 12, minute: 30, notificationId: null },
+      laterNotificationId: null,
+      seen: { intro: true, startSheet: false, reminderTip: false, permissionBanner: false },
+    };
+    expect(parseAppData(JSON.stringify(v1))).toEqual({
+      ...v1,
+      version: APP_DATA_VERSION,
+      notificationAsked: false,
+    });
+  });
+
+  it('notificationAsked가 true/false가 아니면 false', () => {
+    const raw = JSON.stringify({ version: APP_DATA_VERSION, notificationAsked: 'yes' });
+    expect(parseAppData(raw).notificationAsked).toBe(false);
   });
 
   it('처음 값은 부를 때마다 새 객체 (서로 영향 없음)', () => {

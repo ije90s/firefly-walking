@@ -1,0 +1,148 @@
+// 알림 권한과 로컬 알림 예약. 화면은 expo-notifications를 직접 부르지 않고 이 파일의 함수만 쓴다.
+// 규칙(언제, 무슨 말로)은 src/rules/notification.ts에 있고, 여기서는 기기에 예약·취소만 한다.
+// 서버 푸시는 쓰지 않는다. 모든 알림은 기기 안에서 예약하는 로컬 알림이다 (D-001).
+
+import * as Notifications from 'expo-notifications';
+// 네임스페이스(Notifications.AndroidImportance)로 쓰면 린트가 다시 내보낸 enum을 찾지 못해 따로 가져온다
+import { AndroidImportance } from 'expo-notifications';
+
+import {
+  completionTime,
+  laterTime,
+  NOTIFICATION_TEXT,
+  type NotificationKind,
+  type NotificationStatus,
+  permissionState,
+} from '../rules/notification';
+import { loadAppData, updateAppData } from '../storage/storage';
+
+/** Android 알림 채널. 휴대폰 설정 > 앱 > 알림에 이 이름으로 보인다 */
+const CHANNEL_ID = 'firefly';
+
+/**
+ * 앱이 켜질 때 한 번 부른다.
+ * - 앱을 보고 있을 때 온 알림도 위쪽에 띄운다 (기본은 앱이 앞에 있으면 띄우지 않음)
+ * - 알림 채널을 만든다. Android 13 이상은 채널이 하나도 없으면 권한 팝업이 뜨지 않는다
+ */
+export function setupNotifications(): void {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      // Android는 소리를 끄면 위쪽 배너도 뜨지 않는다
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+  ensureChannel().catch(() => {});
+}
+
+function ensureChannel(): Promise<unknown> {
+  return Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+    name: '반딧불이',
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
+/** 지금 알림 권한 상태와 안내 여부 (D-021, D-031, D-032). 허용 여부는 매번 실제 권한을 확인한다 */
+export async function getNotificationStatus(): Promise<NotificationStatus> {
+  const [{ granted }, data] = await Promise.all([
+    Notifications.getPermissionsAsync(),
+    loadAppData(),
+  ]);
+  return {
+    permission: permissionState(granted, data.notificationAsked),
+    asked: data.notificationAsked,
+  };
+}
+
+/**
+ * 알림 안내 시트의 [좋아요] 뒤에 부른다. 시스템 알림 권한 팝업을 띄우고, 허용됐으면 true.
+ * 팝업 전에 "물어본 적 있음"을 저장한다 (D-031). 팝업 중에 앱이 꺼져도 다음에 다시 조르지 않는다.
+ * 권한이 이미 켜져 있으면 팝업 없이 true가 온다 (D-032).
+ * 허용됐으면 매일 리마인드를 켠다 (D-020).
+ */
+export async function requestNotificationPermission(): Promise<boolean> {
+  await ensureChannel();
+  await updateAppData((data) => ({ ...data, notificationAsked: true }));
+  const { granted } = await Notifications.requestPermissionsAsync();
+  if (granted) {
+    await turnOnDailyReminder().catch(() => {});
+  }
+  return granted;
+}
+
+/**
+ * 다시 알림과 매일 리마인드는 고정 ID로 예약한다. 같은 ID로 다시 예약하면 이전 예약이 바뀌므로
+ * "예약은 1개만"이 저절로 지켜지고, 저장에 실패해 ID를 잃어도 이 ID로 취소할 수 있다.
+ * 완료 알림은 산책마다 다르게 예약해 저장한 ID로 취소한다 (산책 기록과 함께 저장).
+ */
+const LATER_ID = 'later';
+const REMINDER_ID = 'daily-reminder';
+
+/** 정해진 시각에 한 번 보내는 알림을 예약하고 ID를 돌려준다 */
+function scheduleOnce(kind: NotificationKind, at: number, identifier?: string): Promise<string> {
+  return Notifications.scheduleNotificationAsync({
+    identifier,
+    content: { ...NOTIFICATION_TEXT[kind], data: { kind } },
+    // 정확한 시각 예약(SCHEDULE_EXACT_ALARM)은 쓰지 않는다. 몇 분 늦을 수 있다 (PRD §7)
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_ID },
+  });
+}
+
+/** 예약한 알림을 취소한다. ID가 없거나 이미 지나간 알림이어도 괜찮다 */
+export async function cancelNotification(id: string | null): Promise<void> {
+  if (!id) return;
+  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+}
+
+/** 10분 완료 알림을 예약한다 (D-016). 권한이 없으면 예약하지 않고 null */
+export async function scheduleCompletion(startedAt: number): Promise<string | null> {
+  if ((await getNotificationStatus()).permission !== 'granted') return null;
+  return scheduleOnce('completion', completionTime(startedAt));
+}
+
+/**
+ * [나중에] 30분 뒤 다시 알림을 예약한다 (D-021). 다시 누르면 30분을 새로 잡는다 (고정 ID라 1개만).
+ * 권한이 있을 때만 부른다. 그 사이 산책이 시작됐으면 바로 취소한다 (D-017).
+ */
+export async function scheduleLater(): Promise<void> {
+  await scheduleOnce('later', laterTime(Date.now()), LATER_ID);
+  let walking = false;
+  await updateAppData((data) => {
+    walking = data.activeWalk !== null;
+    return { ...data, laterNotificationId: walking ? null : LATER_ID };
+  }).catch(() => {});
+  if (walking) await cancelNotification(LATER_ID);
+}
+
+/** 산책을 시작하면 다시 알림을 취소한다 (D-017). 매일 리마인드는 그대로 둔다 */
+export async function cancelLater(): Promise<void> {
+  // 저장된 ID와 관계없이 고정 ID로 취소한다
+  await cancelNotification(LATER_ID);
+  await updateAppData((data) =>
+    data.laterNotificationId ? { ...data, laterNotificationId: null } : data,
+  );
+}
+
+/**
+ * 매일 리마인드를 켠다 (D-020). 저장된 시각(처음에는 12:30)으로 매일 보낸다.
+ * 고정 ID라 다시 불러도 두 번 오지 않는다.
+ */
+async function turnOnDailyReminder(): Promise<void> {
+  const { reminder } = await loadAppData();
+  await Notifications.scheduleNotificationAsync({
+    identifier: REMINDER_ID,
+    content: { ...NOTIFICATION_TEXT.reminder, data: { kind: 'reminder' satisfies NotificationKind } },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      hour: reminder.hour,
+      minute: reminder.minute,
+      channelId: CHANNEL_ID,
+    },
+  });
+  await updateAppData((data) => ({
+    ...data,
+    reminder: { ...data.reminder, enabled: true, notificationId: REMINDER_ID },
+  }));
+}

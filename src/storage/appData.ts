@@ -8,7 +8,10 @@ import { isDateKey } from '../rules/date';
  * 옛 버전을 읽는 테스트도 붙인다. 빠뜨리면 모르는 버전으로 보고 처음 값을 돌려주므로
  * 다음 저장 때 누적 빛이 0으로 덮어써진다.
  */
-export const APP_DATA_VERSION = 1;
+export const APP_DATA_VERSION = 2;
+
+/** 버전 1: notificationAsked가 없었다. 그때는 알림 권한을 묻는 코드가 없어서 false로 읽는다 */
+const LEGACY_VERSIONS = [1];
 
 /** 진행 중인 산책. 산책을 시작하면 저장하고 끝나면 지운다 (D-004). */
 export type ActiveWalk = {
@@ -59,6 +62,12 @@ export type AppData = {
   reminder: ReminderSettings;
   /** [나중에] 뒤 30분 다시 알림 ID. 예약은 1개만 */
   laterNotificationId: string | null;
+  /**
+   * 알림 안내 시트에서 권한을 물은 적이 있는지 (D-031, D-032).
+   * Android는 "아직 안 물음"과 "거부됨"을 구분해 알려 주지 않아서 앱이 직접 기억한다.
+   * 권한이 이미 켜져 있어 팝업이 뜨지 않아도 안내했으면 true
+   */
+  notificationAsked: boolean;
   seen: SeenFlags;
 };
 
@@ -71,6 +80,7 @@ export function createDefaultAppData(): AppData {
     pendingFeedback: null,
     reminder: { enabled: false, hour: 12, minute: 30, notificationId: null },
     laterNotificationId: null,
+    notificationAsked: false,
     seen: { intro: false, startSheet: false, reminderTip: false, permissionBanner: false },
   };
 }
@@ -120,6 +130,7 @@ function parsePendingFeedback(value: unknown): PendingFeedback | null {
 /**
  * 저장된 글자를 AppData로 바꾼다. 앱이 멈추지 않도록 어떤 값이 와도 AppData를 돌려준다.
  * - 저장된 값이 없거나 JSON이 깨졌거나 버전을 모르면 처음 값
+ * - 옛 버전(LEGACY_VERSIONS)이면 없는 항목만 처음 값으로 채워 지금 버전으로 읽는다
  * - 항목 하나가 잘못됐으면 그 항목만 처음 값
  */
 export function parseAppData(raw: string | null): AppData {
@@ -134,7 +145,10 @@ export function parseAppData(raw: string | null): AppData {
   } catch {
     return defaults;
   }
-  if (!isRecord(parsed) || parsed.version !== APP_DATA_VERSION) {
+  if (
+    !isRecord(parsed) ||
+    (parsed.version !== APP_DATA_VERSION && !LEGACY_VERSIONS.includes(parsed.version as number))
+  ) {
     return defaults;
   }
 
@@ -155,6 +169,8 @@ export function parseAppData(raw: string | null): AppData {
       notificationId: stringOrNull(reminder.notificationId),
     },
     laterNotificationId: stringOrNull(parsed.laterNotificationId),
+    // 버전 1에는 없는 항목이라 false가 된다
+    notificationAsked: booleanOr(parsed.notificationAsked, false),
     seen: {
       intro: booleanOr(seen.intro, false),
       startSheet: booleanOr(seen.startSheet, false),
