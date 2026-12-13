@@ -126,9 +126,9 @@ export default function HomeScreen() {
         ? homeMessage(false, false)
         : null;
 
-  // 두 번 눌러도 산책은 한 번만 시작한다. [나중에]도 처리 중에는 다시 받지 않는다
-  const starting = useRef(false);
-  const laterBusy = useRef(false);
+  // 홈의 버튼과 시트 버튼이 함께 쓰는 잠금. 하나를 처리하는 동안 다른 버튼은 받지 않는다.
+  // 두 번 눌러도 산책은 한 번만 시작하고, [지금 나가기] 직후 [나중에]가 다시 알림을 남기지 않는다
+  const busy = useRef(false);
 
   // 시작 시각을 저장하고 산책 화면으로 간다. 홈을 남기지 않아 S3에서 뒤로 가기로 홈에 오지 않는다 (D-018).
   // 10분 완료 알림은 저장 전에 예약해 산책 기록과 알림 ID를 한 번에 저장한다 (D-016).
@@ -154,7 +154,7 @@ export default function HomeScreen() {
       });
     } catch {
       await cancelNotification(completionId);
-      starting.current = false;
+      busy.current = false;
       toast('잠깐 문제가 생겼어요. 다시 눌러 줄래요?');
       return;
     }
@@ -170,11 +170,11 @@ export default function HomeScreen() {
 
   // [지금 나가기]. 알림 권한을 아직 안 물었으면 S2 시트로 안내한 뒤 묻는다 (D-020, D-022)
   const onGo = async () => {
-    if (starting.current) return;
-    starting.current = true;
+    if (busy.current) return;
+    busy.current = true;
     if (shouldShowStartSheet(await readPermission())) {
       openSheet({ kind: 'start' });
-      starting.current = false;
+      busy.current = false;
       return;
     }
     await startWalk();
@@ -182,8 +182,8 @@ export default function HomeScreen() {
 
   // S2 [좋아요]: 권한을 묻고, 허용·거부와 관계없이 산책을 시작한다
   const onStartSheetOk = async () => {
-    if (starting.current) return;
-    starting.current = true;
+    if (busy.current) return;
+    busy.current = true;
     // 시스템 팝업이 시트 위에 겹치지 않도록 먼저 닫는다
     setSheetOpen(false);
     await requestNotificationPermission().catch(() => false);
@@ -203,8 +203,8 @@ export default function HomeScreen() {
 
   // [나중에]. 알림 권한에 따라 약속, 권한 안내, 인사만 (D-021)
   const onLater = async () => {
-    if (laterBusy.current) return;
-    laterBusy.current = true;
+    if (busy.current) return;
+    busy.current = true;
     try {
       const reaction = laterReaction(await readPermission());
       if (reaction.kind === 'ask') {
@@ -213,20 +213,20 @@ export default function HomeScreen() {
       }
       if (!reaction.schedule || (await promiseLater())) toast(reaction.text);
     } finally {
-      laterBusy.current = false;
+      busy.current = false;
     }
   };
 
   // [나중에] 시트 [좋아요]: 권한을 묻고, 허용하면 30분 뒤를 약속한다
   const onLaterSheetOk = async () => {
-    if (laterBusy.current) return;
-    laterBusy.current = true;
+    if (busy.current) return;
+    busy.current = true;
     setSheetOpen(false);
     try {
       const after = laterAfterAsk(await requestNotificationPermission().catch(() => false));
       if (!after.schedule || (await promiseLater())) toast(after.text);
     } finally {
-      laterBusy.current = false;
+      busy.current = false;
     }
   };
 

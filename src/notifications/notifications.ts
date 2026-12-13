@@ -68,9 +68,18 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return granted;
 }
 
+/**
+ * 다시 알림과 매일 리마인드는 고정 ID로 예약한다. 같은 ID로 다시 예약하면 이전 예약이 바뀌므로
+ * "예약은 1개만"이 저절로 지켜지고, 저장에 실패해 ID를 잃어도 이 ID로 취소할 수 있다.
+ * 완료 알림은 산책마다 다르게 예약해 저장한 ID로 취소한다 (산책 기록과 함께 저장).
+ */
+const LATER_ID = 'later';
+const REMINDER_ID = 'daily-reminder';
+
 /** 정해진 시각에 한 번 보내는 알림을 예약하고 ID를 돌려준다 */
-function scheduleOnce(kind: NotificationKind, at: number): Promise<string> {
+function scheduleOnce(kind: NotificationKind, at: number, identifier?: string): Promise<string> {
   return Notifications.scheduleNotificationAsync({
+    identifier,
     content: { ...NOTIFICATION_TEXT[kind], data: { kind } },
     // 정확한 시각 예약(SCHEDULE_EXACT_ALARM)은 쓰지 않는다. 몇 분 늦을 수 있다 (PRD §7)
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_ID },
@@ -90,36 +99,36 @@ export async function scheduleCompletion(startedAt: number): Promise<string | nu
 }
 
 /**
- * [나중에] 30분 뒤 다시 알림을 예약한다 (D-021). 예약은 1개만이라 이전 예약은 취소하고 새로 잡는다.
- * 권한이 있을 때만 부른다.
+ * [나중에] 30분 뒤 다시 알림을 예약한다 (D-021). 다시 누르면 30분을 새로 잡는다 (고정 ID라 1개만).
+ * 권한이 있을 때만 부른다. 그 사이 산책이 시작됐으면 바로 취소한다 (D-017).
  */
 export async function scheduleLater(): Promise<void> {
-  const id = await scheduleOnce('later', laterTime(Date.now()));
-  let previous: string | null = null;
+  await scheduleOnce('later', laterTime(Date.now()), LATER_ID);
+  let walking = false;
   await updateAppData((data) => {
-    previous = data.laterNotificationId;
-    return { ...data, laterNotificationId: id };
-  });
-  await cancelNotification(previous);
+    walking = data.activeWalk !== null;
+    return { ...data, laterNotificationId: walking ? null : LATER_ID };
+  }).catch(() => {});
+  if (walking) await cancelNotification(LATER_ID);
 }
 
 /** 산책을 시작하면 다시 알림을 취소한다 (D-017). 매일 리마인드는 그대로 둔다 */
 export async function cancelLater(): Promise<void> {
-  let previous: string | null = null;
-  await updateAppData((data) => {
-    previous = data.laterNotificationId;
-    return previous ? { ...data, laterNotificationId: null } : data;
-  });
-  await cancelNotification(previous);
+  // 저장된 ID와 관계없이 고정 ID로 취소한다
+  await cancelNotification(LATER_ID);
+  await updateAppData((data) =>
+    data.laterNotificationId ? { ...data, laterNotificationId: null } : data,
+  );
 }
 
 /**
  * 매일 리마인드를 켠다 (D-020). 저장된 시각(처음에는 12:30)으로 매일 보낸다.
- * 이미 예약이 있으면 취소하고 새로 잡아 두 번 오지 않게 한다.
+ * 고정 ID라 다시 불러도 두 번 오지 않는다.
  */
 async function turnOnDailyReminder(): Promise<void> {
   const { reminder } = await loadAppData();
-  const id = await Notifications.scheduleNotificationAsync({
+  await Notifications.scheduleNotificationAsync({
+    identifier: REMINDER_ID,
     content: { ...NOTIFICATION_TEXT.reminder, data: { kind: 'reminder' satisfies NotificationKind } },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
@@ -128,10 +137,8 @@ async function turnOnDailyReminder(): Promise<void> {
       channelId: CHANNEL_ID,
     },
   });
-  let previous: string | null = null;
-  await updateAppData((data) => {
-    previous = data.reminder.notificationId;
-    return { ...data, reminder: { ...data.reminder, enabled: true, notificationId: id } };
-  });
-  await cancelNotification(previous);
+  await updateAppData((data) => ({
+    ...data,
+    reminder: { ...data.reminder, enabled: true, notificationId: REMINDER_ID },
+  }));
 }

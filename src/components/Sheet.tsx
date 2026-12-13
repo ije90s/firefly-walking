@@ -53,7 +53,8 @@ export function Sheet({ visible, line, sub, primary, secondary, onDismiss }: She
         <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
           <Text style={styles.speaker}>반딧불이</Text>
           <Text style={styles.line}>{line}</Text>
-          {sub && <Text style={styles.sub}>{sub}</Text>}
+          {/* 빈 글자('')를 && 로 쓰면 Text 밖에 글자가 놓여 앱이 멈춘다 */}
+          {sub ? <Text style={styles.sub}>{sub}</Text> : null}
           <View style={styles.actions}>
             <Button label={primary.label} onPress={primary.onPress} />
             {secondary && (
