@@ -127,6 +127,10 @@ export default function HomeScreen() {
   // 지금 화면의 다시 읽기. 권한을 묻고 나서 진입점·말풍선·배너를 바로 맞추는 데 쓴다
   const reload = useRef<() => void>(() => {});
 
+  // 읽기 번호. 권한 팝업이나 설정에서 돌아오면 AppState 읽기와 reload가 겹친다.
+  // 늦게 끝난 옛 읽기가 새 결과를 덮지 않도록 가장 나중에 시작한 읽기만 화면에 반영한다
+  const loadSeq = useRef(0);
+
   // 홈에 들어올 때마다, 그리고 앱이 백그라운드에서 돌아올 때마다 다시 읽는다.
   // S4·S5에서 빛을 받고 돌아오면 새 빛이 보이고, 날짜가 바뀌었으면 "오늘" 대사도 바뀐다.
   useFocusEffect(
@@ -135,13 +139,14 @@ export default function HomeScreen() {
       let active = true;
 
       const load = async () => {
+        const seq = ++loadSeq.current;
+        const current = () => active && seq === loadSeq.current;
         try {
-          const [first, status] = await Promise.all([
+          const [data, status] = await Promise.all([
             loadAppData(),
             getNotificationStatus().catch(() => null),
           ]);
-          let data = first;
-          if (!active) return;
+          if (!current()) return;
           // 진행 중인 산책이 있으면 (앱을 껐다 켰을 때) 산책 화면으로 이어간다
           if (data.activeWalk) {
             router.replace('/walk');
@@ -155,17 +160,18 @@ export default function HomeScreen() {
           const permission = status?.permission ?? null;
 
           // 설정에서 알림을 켜고 돌아왔으면 "켜면 매일 불러줄게요"를 지킨다
+          // 켠 뒤에는 새로 읽어 화면에 반영한다 (그 사이 시작한 읽기는 켜기 전 값일 수 있다)
           if (settingsOpened.current && status) {
             settingsOpened.current = false;
             if (permission === 'granted' && !data.reminder.enabled) {
               try {
                 await turnOnDailyReminder();
-                data = await loadAppData();
                 toast(reminderSetText(data.reminder.hour, data.reminder.minute));
               } catch {
                 // 켜지 못했으면 진입점이 "알림 꺼짐"으로 남는다. 눌러서 다시 켤 수 있다
               }
-              if (!active) return;
+              if (active) load();
+              return;
             }
           }
 
@@ -196,7 +202,7 @@ export default function HomeScreen() {
             });
           }
         } catch {
-          if (active) setHome({ status: 'failed' });
+          if (current()) setHome({ status: 'failed' });
         }
       };
 
@@ -391,6 +397,8 @@ export default function HomeScreen() {
 
   // 휴대폰 설정의 이 앱 화면을 연다. 거부한 권한은 앱이 다시 물을 수 없다 (D-021)
   const openSettings = () => {
+    // [지금 나가기]를 처리하는 중에 배너 [켜기]를 눌러도 설정을 열지 않는다
+    if (busy.current) return;
     closeSheet();
     setBannerVisible(false);
     settingsOpened.current = true;
@@ -400,21 +408,37 @@ export default function HomeScreen() {
     });
   };
 
-  // Android 시계 선택기로 시각을 고른다. 고르면 그 시각으로 매일 리마인드를 켠다
+  // Android 시계 선택기로 시각을 고른다. 고르면 그 시각으로 매일 리마인드를 켠다.
+  // 선택기가 닫힐 때까지 잠가 두 번 눌러도 선택기가 하나만 뜬다
   const pickTime = (reminder: ReminderView) => {
+    if (busy.current) return;
+    busy.current = true;
     closeSheet();
+    const unlock = () => {
+      busy.current = false;
+    };
     const value = new Date();
     value.setHours(reminder.hour, reminder.minute, 0, 0);
     DateTimePickerAndroid.open({
       value,
       mode: 'time',
+      // 진입점과 알림 글이 24시간("13:00")이라 선택기도 맞춘다
+      is24Hour: true,
       onValueChange: (_event, date) => {
         const hour = date.getHours();
         const minute = date.getMinutes();
         setDailyReminder(hour, minute)
           .then(() => toast(reminderSetText(hour, minute)))
           .catch(() => toast(TROUBLE_TEXT))
-          .finally(() => reload.current());
+          .finally(() => {
+            unlock();
+            reload.current();
+          });
+      },
+      onDismiss: unlock,
+      onError: () => {
+        unlock();
+        toast(TROUBLE_TEXT);
       },
     });
   };
@@ -597,7 +621,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginTop: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: colors.quiet,
     borderRadius: 12,
     paddingVertical: 9,
     paddingHorizontal: 12,
