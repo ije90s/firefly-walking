@@ -76,6 +76,11 @@ export function reminderSetText(hour: number, minute: number): string {
   return `매일 ${formatTime(hour, minute)}에 부를게요`;
 }
 
+/** 리마인드가 꺼져 있을 때 시트의 바로 켜기 버튼. 예전 시각으로 켠다 */
+export function reminderTurnOnLabel(hour: number, minute: number): string {
+  return `${formatTime(hour, minute)}에 켜기`;
+}
+
 export const REMINDER_OFF_TEXT = '매일 알림을 껐어요';
 
 /** 안내 말풍선 문구 (D-020) */

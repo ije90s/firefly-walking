@@ -45,6 +45,7 @@ import {
   reminderPickerSub,
   reminderSetText,
   reminderTipText,
+  reminderTurnOnLabel,
   type ReminderView,
   shouldShowPermissionBanner,
   shouldShowReminderTip,
@@ -361,13 +362,22 @@ export default function HomeScreen() {
         });
       } else {
         const { reminder } = await loadAppData();
+        // 켜져 있으면 시간 바꾸기·끄기, 꺼져 있으면 예전 시각으로 바로 켜기·다른 시각 고르기
         openSheet({
           line: REMINDER_PICKER_LINE,
           sub: reminderPickerSub(reminder),
-          primary: { label: '시간 고르기', onPress: () => pickTime(reminder) },
-          secondary: reminder.enabled
-            ? { label: '알림 끄기', onPress: onReminderOff }
-            : { label: '닫기', onPress: closeSheet },
+          ...(reminder.enabled
+            ? {
+                primary: { label: '시간 고르기', onPress: () => pickTime(reminder) },
+                secondary: { label: '알림 끄기', onPress: onReminderOff },
+              }
+            : {
+                primary: {
+                  label: reminderTurnOnLabel(reminder.hour, reminder.minute),
+                  onPress: () => onReminderOn(reminder),
+                },
+                secondary: { label: '시간 고르기', onPress: () => pickTime(reminder) },
+              }),
         });
       }
     } catch {
@@ -441,6 +451,22 @@ export default function HomeScreen() {
         toast(TROUBLE_TEXT);
       },
     });
+  };
+
+  // 시트 [12:30에 켜기]: 저장된 시각으로 다시 켠다
+  const onReminderOn = async (reminder: ReminderView) => {
+    if (busy.current) return;
+    busy.current = true;
+    closeSheet();
+    try {
+      await setDailyReminder(reminder.hour, reminder.minute);
+      toast(reminderSetText(reminder.hour, reminder.minute));
+    } catch {
+      toast(TROUBLE_TEXT);
+    } finally {
+      busy.current = false;
+      reload.current();
+    }
   };
 
   // 시트 [알림 끄기]

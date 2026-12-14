@@ -5,6 +5,7 @@ import {
   reminderPickerSub,
   reminderSetText,
   reminderTipText,
+  reminderTurnOnLabel,
   shouldShowPermissionBanner,
   shouldShowReminderTip,
 } from './reminder';
@@ -94,6 +95,7 @@ describe('문구', () => {
     expect(reminderPickerSub(on)).toBe('지금은 매일 12:30에 불러요.');
     expect(reminderPickerSub(off)).toBe('지금은 알림이 꺼져 있어요.');
     expect(reminderSetText(13, 0)).toBe('매일 13:00에 부를게요');
+    expect(reminderTurnOnLabel(12, 30)).toBe('12:30에 켜기');
     expect(reminderTipText(12, 30)).toBe('매일 12:30에 불러줄게요. 시간은 여기서 바꿀 수 있어요.');
   });
 });
