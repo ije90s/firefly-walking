@@ -1,6 +1,8 @@
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import * as Linking from 'expo-linking';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../src/components/Button';
@@ -13,6 +15,9 @@ import {
   requestNotificationPermission,
   scheduleCompletion,
   scheduleLater,
+  setDailyReminder,
+  turnOffDailyReminder,
+  turnOnDailyReminder,
 } from '../src/notifications/notifications';
 import { toDateKey } from '../src/rules/date';
 import { glowLevel, growthStage } from '../src/rules/growth';
@@ -22,11 +27,29 @@ import {
   LATER_NO_PROMISE,
   laterAfterAsk,
   laterReaction,
+  type NotificationPermission,
   type NotificationStatus,
   shouldShowStartSheet,
   START_SHEET_LINE,
   START_SHEET_SUB,
 } from '../src/rules/notification';
+import {
+  PERMISSION_BANNER_TEXT,
+  REMINDER_DENIED_LINE,
+  REMINDER_DENIED_SUB,
+  REMINDER_INTRO_LINE,
+  REMINDER_OFF_TEXT,
+  REMINDER_PICKER_LINE,
+  reminderEntryAction,
+  reminderLabel,
+  reminderPickerSub,
+  reminderSetText,
+  reminderTipText,
+  type ReminderView,
+  shouldShowPermissionBanner,
+  shouldShowReminderTip,
+} from '../src/rules/reminder';
+import type { SeenFlags } from '../src/storage/appData';
 import { loadAppData, updateAppData } from '../src/storage/storage';
 import { colors } from '../src/theme';
 
@@ -39,11 +62,31 @@ import { colors } from '../src/theme';
  */
 type HomeState =
   | { status: 'loading' }
-  | { status: 'ready'; lights: number; litToday: boolean; firstRun: boolean }
+  | {
+      status: 'ready';
+      lights: number;
+      litToday: boolean;
+      firstRun: boolean;
+      reminder: ReminderView;
+      /** 알림 권한. 읽지 못했으면 null */
+      permission: NotificationPermission | null;
+    }
   | { status: 'failed' };
 
-/** 홈 위에 띄우는 시트 (D-022). start: S2 산책 시작 안내, later: [나중에] 권한 안내 */
-type HomeSheet = { kind: 'start' } | { kind: 'later'; line: string };
+/**
+ * 홈 위에 띄우는 시트의 내용 (D-022).
+ * S2 산책 시작 안내, [나중에] 권한 안내, 알림 시간 진입점의 안내와 설정이 같은 시트를 쓴다.
+ */
+type HomeSheet = {
+  line: string;
+  sub?: string;
+  primary: { label: string; onPress: () => void };
+  secondary?: { label: string; onPress: () => void };
+};
+
+const EMPTY_SHEET: HomeSheet = { line: '', primary: { label: '', onPress: () => {} } };
+
+const TROUBLE_TEXT = '잠깐 문제가 생겼어요. 다시 눌러 줄래요?';
 
 function toast(text: string) {
   ToastAndroid.show(text, ToastAndroid.SHORT);
@@ -54,17 +97,35 @@ function readNotificationStatus(): Promise<NotificationStatus> {
   return getNotificationStatus().catch(() => ({ permission: 'denied' as const, asked: true }));
 }
 
+/** "한 번만 보여 주기" 항목을 보여 줬다고 저장한다. 실패해도 다음에 한 번 더 보일 뿐이다 */
+function markSeen(flags: Partial<SeenFlags>) {
+  updateAppData((d) => ({ ...d, seen: { ...d.seen, ...flags } })).catch(() => {});
+}
+
 // S1 홈. S2 산책 시작 안내는 별도 화면이 아니라 이 화면 위 시트다 (D-022).
-// 아직 없는 것 (2주 차): 알림 시간 진입점과 안내 말풍선, 권한 거부 배너, 반딧불이 터치 반응
+// 아직 없는 것 (2주 차): 반딧불이 터치 반응
 export default function HomeScreen() {
   const [home, setHome] = useState<HomeState>({ status: 'loading' });
   // 닫힐 때 내려가는 동안 글이 바뀌지 않도록 내용은 남겨 두고 열림만 끈다
-  const [sheet, setSheet] = useState<HomeSheet>({ kind: 'start' });
+  const [sheet, setSheet] = useState<HomeSheet>(EMPTY_SHEET);
   const [sheetOpen, setSheetOpen] = useState(false);
   const openSheet = (next: HomeSheet) => {
     setSheet(next);
     setSheetOpen(true);
   };
+  const closeSheet = () => setSheetOpen(false);
+
+  // 한 번만 보여 주는 알림 시간 안내 말풍선과 권한 거부 배너 (D-020).
+  // 보여 준 순간 저장하므로 다시 읽으면 조건이 거짓이 된다. 그래서 읽을 때 켜기만 하고,
+  // 누르거나 홈을 벗어날 때 끈다
+  const [tipVisible, setTipVisible] = useState(false);
+  const [bannerVisible, setBannerVisible] = useState(false);
+
+  // 휴대폰 설정을 열었는지. 돌아왔을 때 알림이 켜져 있으면 약속대로 매일 리마인드를 켠다
+  const settingsOpened = useRef(false);
+
+  // 지금 화면의 다시 읽기. 권한을 묻고 나서 진입점·말풍선·배너를 바로 맞추는 데 쓴다
+  const reload = useRef<() => void>(() => {});
 
   // 홈에 들어올 때마다, 그리고 앱이 백그라운드에서 돌아올 때마다 다시 읽는다.
   // S4·S5에서 빛을 받고 돌아오면 새 빛이 보이고, 날짜가 바뀌었으면 "오늘" 대사도 바뀐다.
@@ -73,38 +134,76 @@ export default function HomeScreen() {
       // 화면을 벗어난 뒤 읽기가 끝나면 setHome을 부르지 않는다
       let active = true;
 
-      const load = () => {
-        loadAppData()
-          .then((data) => {
-            if (!active) return;
-            // 진행 중인 산책이 있으면 (앱을 껐다 켰을 때) 산책 화면으로 이어간다
-            if (data.activeWalk) {
-              router.replace('/walk');
-              return;
+      const load = async () => {
+        try {
+          const [first, status] = await Promise.all([
+            loadAppData(),
+            getNotificationStatus().catch(() => null),
+          ]);
+          let data = first;
+          if (!active) return;
+          // 진행 중인 산책이 있으면 (앱을 껐다 켰을 때) 산책 화면으로 이어간다
+          if (data.activeWalk) {
+            router.replace('/walk');
+            return;
+          }
+          // 답하지 않은 질문이 있으면 결과 화면에서 다시 묻는다 (D-024)
+          if (data.pendingFeedback) {
+            router.replace('/result');
+            return;
+          }
+          const permission = status?.permission ?? null;
+
+          // 설정에서 알림을 켜고 돌아왔으면 "켜면 매일 불러줄게요"를 지킨다
+          if (settingsOpened.current && status) {
+            settingsOpened.current = false;
+            if (permission === 'granted' && !data.reminder.enabled) {
+              try {
+                await turnOnDailyReminder();
+                data = await loadAppData();
+                toast(reminderSetText(data.reminder.hour, data.reminder.minute));
+              } catch {
+                // 켜지 못했으면 진입점이 "알림 꺼짐"으로 남는다. 눌러서 다시 켤 수 있다
+              }
+              if (!active) return;
             }
-            // 답하지 않은 질문이 있으면 결과 화면에서 다시 묻는다 (D-024)
-            if (data.pendingFeedback) {
-              router.replace('/result');
-              return;
-            }
-            const firstRun = !data.seen.intro;
-            setHome({
-              status: 'ready',
-              lights: lightCount(data.lightDates),
-              litToday: hasLightOn(data.lightDates, toDateKey(new Date())),
-              firstRun,
-            });
-            // 자기소개는 한 번만. 지금 화면에는 남기고, 다음에 읽을 때부터 안 보인다
-            if (firstRun) {
-              updateAppData((d) => ({ ...d, seen: { ...d.seen, intro: true } })).catch(() => {});
-            }
-          })
-          .catch(() => {
-            if (active) setHome({ status: 'failed' });
+          }
+
+          const firstRun = !data.seen.intro;
+          setHome({
+            status: 'ready',
+            lights: lightCount(data.lightDates),
+            litToday: hasLightOn(data.lightDates, toDateKey(new Date())),
+            firstRun,
+            reminder: data.reminder,
+            permission,
           });
+
+          const showTip = shouldShowReminderTip(permission, data.reminder.enabled, data.seen.reminderTip);
+          const showBanner = shouldShowPermissionBanner(permission, data.seen.permissionBanner);
+          if (showTip) setTipVisible(true);
+          // 알림이 꺼졌거나 켜졌으면 맞지 않는 안내는 내린다
+          if (permission !== 'granted' || !data.reminder.enabled) setTipVisible(false);
+          if (showBanner) setBannerVisible(true);
+          if (permission !== 'denied') setBannerVisible(false);
+
+          // 자기소개·말풍선·배너는 한 번만. 지금 화면에는 남기고, 다음에 읽을 때부터 안 보인다
+          if (firstRun || showTip || showBanner) {
+            markSeen({
+              ...(firstRun && { intro: true }),
+              ...(showTip && { reminderTip: true }),
+              ...(showBanner && { permissionBanner: true }),
+            });
+          }
+        } catch {
+          if (active) setHome({ status: 'failed' });
+        }
       };
 
       load();
+      reload.current = () => {
+        load();
+      };
       // useFocusEffect는 다른 화면에서 돌아올 때만 돈다. 앱이 앞으로 돌아오는 것은 AppState로 안다
       const subscription = AppState.addEventListener('change', (state) => {
         if (state === 'active') load();
@@ -112,7 +211,11 @@ export default function HomeScreen() {
 
       return () => {
         active = false;
+        reload.current = () => {};
         subscription.remove();
+        // 홈을 벗어나면 말풍선과 배너는 사라진다 (D-020)
+        setTipVisible(false);
+        setBannerVisible(false);
       };
     }, []),
   );
@@ -155,7 +258,7 @@ export default function HomeScreen() {
     } catch {
       await cancelNotification(completionId);
       busy.current = false;
-      toast('잠깐 문제가 생겼어요. 다시 눌러 줄래요?');
+      toast(TROUBLE_TEXT);
       return;
     }
     if (started) {
@@ -173,7 +276,7 @@ export default function HomeScreen() {
     if (busy.current) return;
     busy.current = true;
     if (shouldShowStartSheet(await readNotificationStatus())) {
-      openSheet({ kind: 'start' });
+      openSheet({ line: START_SHEET_LINE, sub: START_SHEET_SUB, primary: { label: '좋아요', onPress: onStartSheetOk } });
       busy.current = false;
       return;
     }
@@ -185,7 +288,7 @@ export default function HomeScreen() {
     if (busy.current) return;
     busy.current = true;
     // 시스템 팝업이 시트 위에 겹치지 않도록 먼저 닫는다
-    setSheetOpen(false);
+    closeSheet();
     await requestNotificationPermission().catch(() => false);
     await startWalk();
   };
@@ -208,7 +311,7 @@ export default function HomeScreen() {
     try {
       const reaction = laterReaction(await readNotificationStatus());
       if (reaction.kind === 'ask') {
-        openSheet({ kind: 'later', line: reaction.line });
+        openSheet({ line: reaction.line, primary: { label: '좋아요', onPress: onLaterSheetOk } });
         return;
       }
       if (!reaction.schedule || (await promiseLater())) toast(reaction.text);
@@ -217,16 +320,118 @@ export default function HomeScreen() {
     }
   };
 
-  // [나중에] 시트 [좋아요]: 권한을 묻고, 허용하면 30분 뒤를 약속한다
+  // [나중에] 시트 [좋아요]: 권한을 묻고, 허용하면 30분 뒤를 약속한다.
+  // 홈에 머무르므로 다시 읽어 알림 시간 말풍선(허용) 또는 거부 배너를 바로 보여 준다
   const onLaterSheetOk = async () => {
     if (busy.current) return;
     busy.current = true;
-    setSheetOpen(false);
+    closeSheet();
     try {
       const after = laterAfterAsk(await requestNotificationPermission().catch(() => false));
       if (!after.schedule || (await promiseLater())) toast(after.text);
     } finally {
       busy.current = false;
+      reload.current();
+    }
+  };
+
+  // 알림 시간 진입점 (D-020). 권한 상태에 따라 안내 뒤 묻기, 설정 안내, 시간 시트
+  const onReminder = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    // 진입점을 직접 눌렀으면 안내 말풍선은 필요 없다
+    setTipVisible(false);
+    markSeen({ reminderTip: true });
+    try {
+      const action = reminderEntryAction(await readNotificationStatus());
+      if (action === 'intro') {
+        openSheet({ line: REMINDER_INTRO_LINE, primary: { label: '좋아요', onPress: onReminderIntroOk } });
+      } else if (action === 'settings') {
+        openSheet({
+          line: REMINDER_DENIED_LINE,
+          sub: REMINDER_DENIED_SUB,
+          primary: { label: '설정 열기', onPress: openSettings },
+          secondary: { label: '닫기', onPress: closeSheet },
+        });
+      } else {
+        const { reminder } = await loadAppData();
+        openSheet({
+          line: REMINDER_PICKER_LINE,
+          sub: reminderPickerSub(reminder),
+          primary: { label: '시간 고르기', onPress: () => pickTime(reminder) },
+          secondary: reminder.enabled
+            ? { label: '알림 끄기', onPress: onReminderOff }
+            : { label: '닫기', onPress: closeSheet },
+        });
+      }
+    } catch {
+      toast(TROUBLE_TEXT);
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  // 진입점 안내 시트 [좋아요]: 권한을 묻는다. 허용하면 매일 리마인드가 켜진다 (D-020)
+  const onReminderIntroOk = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    closeSheet();
+    try {
+      if (await requestNotificationPermission().catch(() => false)) {
+        const { reminder } = await loadAppData();
+        toast(reminderSetText(reminder.hour, reminder.minute));
+      }
+    } catch {
+      // 리마인드는 켜졌고 알림 글만 못 보여 줬다. 진입점에 시각이 보인다
+    } finally {
+      busy.current = false;
+      reload.current();
+    }
+  };
+
+  // 휴대폰 설정의 이 앱 화면을 연다. 거부한 권한은 앱이 다시 물을 수 없다 (D-021)
+  const openSettings = () => {
+    closeSheet();
+    setBannerVisible(false);
+    settingsOpened.current = true;
+    Linking.openSettings().catch(() => {
+      settingsOpened.current = false;
+      toast(TROUBLE_TEXT);
+    });
+  };
+
+  // Android 시계 선택기로 시각을 고른다. 고르면 그 시각으로 매일 리마인드를 켠다
+  const pickTime = (reminder: ReminderView) => {
+    closeSheet();
+    const value = new Date();
+    value.setHours(reminder.hour, reminder.minute, 0, 0);
+    DateTimePickerAndroid.open({
+      value,
+      mode: 'time',
+      onValueChange: (_event, date) => {
+        const hour = date.getHours();
+        const minute = date.getMinutes();
+        setDailyReminder(hour, minute)
+          .then(() => toast(reminderSetText(hour, minute)))
+          .catch(() => toast(TROUBLE_TEXT))
+          .finally(() => reload.current());
+      },
+    });
+  };
+
+  // 시트 [알림 끄기]
+  const onReminderOff = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    closeSheet();
+    try {
+      await turnOffDailyReminder();
+      toast(REMINDER_OFF_TEXT);
+    } catch {
+      toast(TROUBLE_TEXT);
+    } finally {
+      busy.current = false;
+      reload.current();
     }
   };
 
@@ -243,6 +448,43 @@ export default function HomeScreen() {
           </>
         )}
       </View>
+
+      {home.status === 'ready' && (
+        <View style={styles.reminderRow}>
+          <Pressable
+            onPress={onReminder}
+            accessibilityRole="button"
+            accessibilityLabel={`알림 시간, ${reminderLabel(home.permission, home.reminder)}`}
+            hitSlop={12}
+          >
+            <Text style={styles.reminderText}>{reminderLabel(home.permission, home.reminder)}</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {home.status === 'ready' && tipVisible && (
+        <Pressable onPress={() => setTipVisible(false)} accessibilityRole="button" style={styles.tip}>
+          <View style={styles.tipArrow} />
+          <Text style={styles.tipText}>{reminderTipText(home.reminder.hour, home.reminder.minute)}</Text>
+        </Pressable>
+      )}
+
+      {bannerVisible && (
+        <View style={styles.banner}>
+          <Text style={styles.bannerText}>{PERMISSION_BANNER_TEXT}</Text>
+          <Pressable onPress={openSettings} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.bannerOn}>켜기</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setBannerVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="안내 닫기"
+            hitSlop={8}
+          >
+            <Text style={styles.bannerClose}>닫기</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.stage}>
         {home.status !== 'loading' && (
@@ -265,10 +507,11 @@ export default function HomeScreen() {
       {/* 뒤로 가기나 바깥을 누르면 시트만 닫는다. 산책을 시작하거나 권한을 묻지 않는다 */}
       <Sheet
         visible={sheetOpen}
-        line={sheet.kind === 'later' ? sheet.line : START_SHEET_LINE}
-        sub={sheet.kind === 'start' ? START_SHEET_SUB : undefined}
-        primary={{ label: '좋아요', onPress: sheet.kind === 'later' ? onLaterSheetOk : onStartSheetOk }}
-        onDismiss={() => setSheetOpen(false)}
+        line={sheet.line}
+        sub={sheet.sub}
+        primary={sheet.primary}
+        secondary={sheet.secondary}
+        onDismiss={closeSheet}
       />
     </SafeAreaView>
   );
@@ -304,6 +547,72 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   statsText: {
+    color: colors.muted,
+    fontSize: 13,
+  },
+  // 알림 시간 진입점. 오른쪽 위에 작게 (prototype .remrow)
+  reminderRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 6,
+  },
+  reminderText: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  // 알림 시간 안내 말풍선 (prototype .remhint). 위쪽 꼭지가 진입점을 가리킨다
+  tip: {
+    alignSelf: 'flex-end',
+    maxWidth: 236,
+    marginTop: 10,
+    backgroundColor: colors.sheet,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  tipArrow: {
+    position: 'absolute',
+    top: -6,
+    right: 22,
+    width: 10,
+    height: 10,
+    backgroundColor: colors.sheet,
+    borderLeftWidth: 1,
+    borderTopWidth: 1,
+    borderColor: colors.line,
+    transform: [{ rotate: '45deg' }],
+  },
+  tipText: {
+    color: colors.text,
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  // 권한 거부 배너 (prototype .deny)
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  bannerText: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+  },
+  bannerOn: {
+    color: colors.light,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  bannerClose: {
     color: colors.muted,
     fontSize: 13,
   },

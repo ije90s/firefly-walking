@@ -30,7 +30,8 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#D8F26A"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "scheme": "fireflywalking",
     "experiments": {

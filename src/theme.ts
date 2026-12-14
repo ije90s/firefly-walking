@@ -13,6 +13,8 @@ export const colors = {
   quiet: 'rgba(255, 255, 255, 0.07)',
   /** 진행 막대 바탕 (prototype .bar) */
   track: 'rgba(255, 255, 255, 0.09)',
+  /** 테두리 (prototype --line). 알림 시간 안내 말풍선 */
+  line: '#27314F',
   /** 시트 뒤 화면을 어둡게 */
   scrim: 'rgba(0, 0, 0, 0.45)',
 } as const;
