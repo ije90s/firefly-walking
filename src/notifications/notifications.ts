@@ -129,20 +129,38 @@ export async function cancelLater(): Promise<void> {
  * 매일 리마인드를 켠다 (D-020). 저장된 시각(처음에는 12:30)으로 매일 보낸다.
  * 고정 ID라 다시 불러도 두 번 오지 않는다.
  */
-async function turnOnDailyReminder(): Promise<void> {
+export async function turnOnDailyReminder(): Promise<void> {
   const { reminder } = await loadAppData();
+  await setDailyReminder(reminder.hour, reminder.minute);
+}
+
+/**
+ * 매일 리마인드를 이 시각으로 켠다 (홈의 알림 시간, D-020).
+ * 먼저 예약하고 성공하면 저장한다. 예약에 실패하면 저장된 설정은 그대로다.
+ * 같은 고정 ID로 예약하므로 이전 시각의 예약은 바뀐다.
+ */
+export async function setDailyReminder(hour: number, minute: number): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     identifier: REMINDER_ID,
     content: { ...NOTIFICATION_TEXT.reminder, data: { kind: 'reminder' satisfies NotificationKind } },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: reminder.hour,
-      minute: reminder.minute,
+      hour,
+      minute,
       channelId: CHANNEL_ID,
     },
   });
   await updateAppData((data) => ({
     ...data,
-    reminder: { ...data.reminder, enabled: true, notificationId: REMINDER_ID },
+    reminder: { enabled: true, hour, minute, notificationId: REMINDER_ID },
+  }));
+}
+
+/** 매일 리마인드를 끈다 (D-020). 시각은 남겨 두어 다시 켤 때 쓴다 */
+export async function turnOffDailyReminder(): Promise<void> {
+  await cancelNotification(REMINDER_ID);
+  await updateAppData((data) => ({
+    ...data,
+    reminder: { ...data.reminder, enabled: false, notificationId: null },
   }));
 }
