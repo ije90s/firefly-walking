@@ -29,17 +29,26 @@ async function isWalking(): Promise<boolean> {
 export function trackAppOpens(): () => void {
   // 누른 알림을 기다리는 중이면 그 알림 종류를 넘겨받을 함수
   let waiting: ((kind: unknown) => void) | null = null;
+  // 앱이 앞으로 오기 전에 들어온 알림 종류. 앞으로 오면 이것을 쓴다
+  let arrived: unknown = null;
 
-  // 알림을 누를 때마다 꺼내서 지운다. 기다리는 중이 아니면 버린다
-  // (앱을 보고 있을 때 누른 알림이나 늦게 들어온 알림이 다음 열기에 잘못 세지지 않게)
+  // 알림을 누를 때마다 꺼내서 지운다. 폰에서 보면 대개 앱이 앞으로 오기(active) 직전에 들어온다.
+  // - 기다리는 중이면 바로 넘긴다
+  // - 앱이 아직 앞에 없으면 맡아 두었다가 앞으로 올 때 쓴다
+  // - 앱을 보고 있을 때 누른 알림은 앱을 연 것이 아니라서 버린다
   const stopListening = onNotificationOpened(() => {
     const kind = takeOpenedNotificationKind();
-    waiting?.(kind);
+    if (waiting) {
+      waiting(kind);
+    } else if (AppState.currentState !== 'active') {
+      arrived = kind;
+    }
   });
 
   /** 누른 알림 종류. 아직 안 들어왔으면 잠깐 기다리고, 끝내 없으면 null */
   const openedKind = (): Promise<unknown> => {
-    const kind = takeOpenedNotificationKind();
+    const kind = arrived ?? takeOpenedNotificationKind();
+    arrived = null;
     if (kind !== null) return Promise.resolve(kind);
     waiting?.(null);
     return new Promise((resolve) => {

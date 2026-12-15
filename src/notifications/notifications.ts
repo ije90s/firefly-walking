@@ -178,8 +178,8 @@ export async function turnOffDailyReminder(): Promise<void> {
 /**
  * 앱을 열게 한 알림의 종류(data.kind)를 한 번만 꺼낸다 (app_open 진입 경로, D-025).
  * 알림을 누르지 않았으면 null. 꺼낸 뒤 지워 두어 다음에 앞으로 돌아올 때 같은 알림으로 다시 세지 않는다.
- * 알림을 누르면 앱이 앞으로 오는 것과 이 값이 채워지는 것의 순서가 정해져 있지 않다.
- * 앞으로 온 순간 아직 null이면 onNotificationOpened로 잠깐 기다린다 (src/analytics/appOpen.ts).
+ * 알림을 누르면 앱이 앞으로 오는 것과 이 값이 채워지는 것의 순서가 정해져 있지 않다
+ * (갤럭시 S25에서는 앞으로 오기 직전에 채워짐). 순서 처리는 src/analytics/appOpen.ts가 한다.
  */
 export function takeOpenedNotificationKind(): unknown {
   try {
