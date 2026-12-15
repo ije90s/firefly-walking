@@ -67,8 +67,10 @@ export async function getNotificationStatus(): Promise<NotificationStatus> {
 export async function requestNotificationPermission(): Promise<boolean> {
   await ensureChannel();
   await updateAppData((data) => ({ ...data, notificationAsked: true }));
+  // 이미 켜져 있으면 팝업이 뜨지 않는다. permission_result는 팝업에서 고른 결과만 센다
+  const before = await Notifications.getPermissionsAsync().catch(() => null);
   const { granted } = await Notifications.requestPermissionsAsync();
-  logEvent('permission_result', { granted });
+  if (!before?.granted) logEvent('permission_result', { granted });
   if (granted) {
     await turnOnDailyReminder().catch(() => {});
   }
@@ -176,7 +178,8 @@ export async function turnOffDailyReminder(): Promise<void> {
 /**
  * 앱을 열게 한 알림의 종류(data.kind)를 한 번만 꺼낸다 (app_open 진입 경로, D-025).
  * 알림을 누르지 않았으면 null. 꺼낸 뒤 지워 두어 다음에 앞으로 돌아올 때 같은 알림으로 다시 세지 않는다.
- * 알림을 누르면 Android가 앱을 앞으로 가져오기 전에 이 값을 채우므로, 앱이 앞으로 온 순간 읽으면 된다.
+ * 알림을 누르면 앱이 앞으로 오는 것과 이 값이 채워지는 것의 순서가 정해져 있지 않다.
+ * 앞으로 온 순간 아직 null이면 onNotificationOpened로 잠깐 기다린다 (src/analytics/appOpen.ts).
  */
 export function takeOpenedNotificationKind(): unknown {
   try {
@@ -187,4 +190,10 @@ export function takeOpenedNotificationKind(): unknown {
   } catch {
     return null;
   }
+}
+
+/** 알림을 누를 때마다 부른다. 돌려주는 함수를 부르면 멈춘다 */
+export function onNotificationOpened(listener: () => void): () => void {
+  const subscription = Notifications.addNotificationResponseReceivedListener(() => listener());
+  return () => subscription.remove();
 }

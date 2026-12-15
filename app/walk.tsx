@@ -152,9 +152,12 @@ export default function WalkScreen() {
     }, [onStop]),
   );
 
-  // 확인 창에서 고른 것 기록. 경과 분은 [그만하기]를 누른 때까지
+  // 확인 창에서 고른 것 기록. 경과 분은 [그만하기]를 누른 때까지.
+  // 다시 그려지기 전에 버튼을 두 번 눌러도 한 번만 남긴다 (확인 창은 산책 한 번에 1회)
+  const promptLogged = useRef(false);
   const logPrompt = (shown: StopPrompt, choice: 'continue' | 'stop') => {
-    if (!walk) return;
+    if (!walk || promptLogged.current) return;
+    promptLogged.current = true;
     logEvent('walk_stop_prompt', {
       elapsed_min: Math.floor(elapsedMinutesExact(walk.startedAt, shown.pausedAt)),
       line_id: shown.line.id,
