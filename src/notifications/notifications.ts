@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 // 네임스페이스(Notifications.AndroidImportance)로 쓰면 린트가 다시 내보낸 enum을 찾지 못해 따로 가져온다
 import { AndroidImportance } from 'expo-notifications';
 
+import { logEvent } from '../analytics/analytics';
 import {
   completionTime,
   laterTime,
@@ -14,6 +15,7 @@ import {
   type NotificationStatus,
   permissionState,
 } from '../rules/notification';
+import { formatTime } from '../rules/reminder';
 import { loadAppData, updateAppData } from '../storage/storage';
 
 /** Android 알림 채널. 휴대폰 설정 > 앱 > 알림에 이 이름으로 보인다 */
@@ -65,7 +67,10 @@ export async function getNotificationStatus(): Promise<NotificationStatus> {
 export async function requestNotificationPermission(): Promise<boolean> {
   await ensureChannel();
   await updateAppData((data) => ({ ...data, notificationAsked: true }));
+  // 이미 켜져 있으면 팝업이 뜨지 않는다. permission_result는 팝업에서 고른 결과만 센다
+  const before = await Notifications.getPermissionsAsync().catch(() => null);
   const { granted } = await Notifications.requestPermissionsAsync();
+  if (!before?.granted) logEvent('permission_result', { granted });
   if (granted) {
     await turnOnDailyReminder().catch(() => {});
   }
@@ -154,13 +159,41 @@ export async function setDailyReminder(hour: number, minute: number): Promise<vo
     ...data,
     reminder: { enabled: true, hour, minute, notificationId: REMINDER_ID },
   }));
+  logEvent('reminder_set', { enabled: true, time: formatTime(hour, minute) });
 }
 
 /** 매일 리마인드를 끈다 (D-020). 시각은 남겨 두어 다시 켤 때 쓴다 */
 export async function turnOffDailyReminder(): Promise<void> {
   await cancelNotification(REMINDER_ID);
-  await updateAppData((data) => ({
-    ...data,
-    reminder: { ...data.reminder, enabled: false, notificationId: null },
+  const data = await updateAppData((d) => ({
+    ...d,
+    reminder: { ...d.reminder, enabled: false, notificationId: null },
   }));
+  logEvent('reminder_set', {
+    enabled: false,
+    time: formatTime(data.reminder.hour, data.reminder.minute),
+  });
+}
+
+/**
+ * 앱을 열게 한 알림의 종류(data.kind)를 한 번만 꺼낸다 (app_open 진입 경로, D-025).
+ * 알림을 누르지 않았으면 null. 꺼낸 뒤 지워 두어 다음에 앞으로 돌아올 때 같은 알림으로 다시 세지 않는다.
+ * 알림을 누르면 앱이 앞으로 오는 것과 이 값이 채워지는 것의 순서가 정해져 있지 않다
+ * (갤럭시 S25에서는 앞으로 오기 직전에 채워짐). 순서 처리는 src/analytics/appOpen.ts가 한다.
+ */
+export function takeOpenedNotificationKind(): unknown {
+  try {
+    const response = Notifications.getLastNotificationResponse();
+    if (!response) return null;
+    Notifications.clearLastNotificationResponse();
+    return response.notification.request.content.data?.kind ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 알림을 누를 때마다 부른다. 돌려주는 함수를 부르면 멈춘다 */
+export function onNotificationOpened(listener: () => void): () => void {
+  const subscription = Notifications.addNotificationResponseReceivedListener(() => listener());
+  return () => subscription.remove();
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { logEvent } from '../src/analytics/analytics';
 import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
 import { LightDrop } from '../src/components/LightDrop';
@@ -97,7 +98,10 @@ export default function ResultScreen() {
             : data.activeWalk,
       };
     })
-      .then((data) => setAnswered({ answer, granted, lights: lightCount(data.lightDates) }))
+      .then((data) => {
+        logEvent('post_walk_feedback', { answer, light_granted: granted });
+        setAnswered({ answer, granted, lights: lightCount(data.lightDates) });
+      })
       .catch(() => {
         saving.current = false;
         ToastAndroid.show('잠깐 문제가 생겼어요. 다시 눌러 줄래요?', ToastAndroid.SHORT);

@@ -1,0 +1,55 @@
+// 사용 이벤트 기록 (PRD §6). 화면은 이 파일의 logEvent만 부른다.
+// 이벤트 이름과 속성은 아래 AnalyticsEvents에 모아 두고, 이름이나 속성을 틀리면 타입 검사에서 걸린다.
+//
+// 아직 Firebase를 붙이지 않았다 (앱 ID를 정한 뒤 붙임). 지금은 보내지 않고,
+// development build에서만 Metro 터미널에 찍어 이벤트가 제때 나가는지 확인한다.
+// 개발 빌드는 1초 = 1분이라 경과 분이 틀리므로 Firebase를 붙인 뒤에도 개발 빌드에서는 보내지 않는다.
+
+import type { EntryPath } from '../rules/entry';
+import type { FeedbackAnswer } from '../rules/light';
+import type { StopLineId } from '../rules/stopLine';
+
+/** 이벤트 이름과 속성. Firebase 규칙에 맞춰 이름과 속성은 영어 소문자와 밑줄로 쓴다 */
+export type AnalyticsEvents = {
+  /** 앱을 열었다. 새로 켰을 때와 백그라운드에서 돌아왔을 때 (D-025, D-033) */
+  app_open: { entry: EntryPath };
+  walk_start: Record<string, never>;
+  /** [나중에]를 누름 */
+  walk_later: Record<string, never>;
+  /** [그만하기] 확인 창에서 고름. elapsed_min은 [그만하기]를 누른 때까지 걸은 분 (버림) */
+  walk_stop_prompt: { elapsed_min: number; line_id: StopLineId; choice: 'continue' | 'stop' };
+  /** 10분 전에 끝냄 */
+  walk_stop: { elapsed_min: number };
+  walk_complete: Record<string, never>;
+  /** "밖 공기 어땠어요?"에 답함 */
+  post_walk_feedback: { answer: FeedbackAnswer; light_granted: boolean };
+  /** 매일 리마인드를 켜거나 끄거나 시각을 바꿈. time은 "12:30" 꼴 */
+  reminder_set: { enabled: boolean; time: string };
+  /** 시스템 알림 권한 팝업의 결과 */
+  permission_result: { granted: boolean };
+};
+
+export type AnalyticsEventName = keyof AnalyticsEvents;
+
+/**
+ * 이벤트를 기록한다. 실패해도 화면 동작에는 영향이 없다 (기다리지 않고, 에러를 던지지 않음).
+ * 속성이 없는 이벤트는 logEvent('walk_start')처럼 부른다.
+ */
+export function logEvent<K extends AnalyticsEventName>(
+  name: K,
+  ...params: AnalyticsEvents[K] extends Record<string, never> ? [] : [AnalyticsEvents[K]]
+): void {
+  const values = toParams(params[0] ?? {});
+  if (__DEV__) {
+    console.log(`[analytics] ${name}`, values);
+  }
+}
+
+/** Firebase 속성 값은 글자나 숫자만 된다. 참·거짓은 "true"/"false" 글자로 바꾼다 */
+function toParams(params: object): Record<string, string | number> {
+  const result: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(params)) {
+    result[key] = typeof value === 'boolean' ? String(value) : (value as string | number);
+  }
+  return result;
+}
