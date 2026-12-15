@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { logEvent } from '../src/analytics/analytics';
 import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
 import { Sheet } from '../src/components/Sheet';
@@ -269,6 +270,7 @@ export default function HomeScreen() {
       return;
     }
     if (started) {
+      logEvent('walk_start');
       // 산책을 시작하면 [나중에] 다시 알림은 필요 없다 (D-017)
       cancelLater().catch(() => {});
     } else {
@@ -315,6 +317,7 @@ export default function HomeScreen() {
   const onLater = async () => {
     if (busy.current) return;
     busy.current = true;
+    logEvent('walk_later');
     try {
       const reaction = laterReaction(await readNotificationStatus());
       if (reaction.kind === 'ask') {

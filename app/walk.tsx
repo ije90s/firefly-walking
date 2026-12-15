@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { logEvent } from '../src/analytics/analytics';
 import { Button } from '../src/components/Button';
 import { LightDrop } from '../src/components/LightDrop';
 import { Sheet } from '../src/components/Sheet';
@@ -75,6 +76,11 @@ export default function WalkScreen() {
 
     // 10분을 넘겨 끝나도 10분으로 센다 (화면을 꺼 두면 10분 되는 순간을 놓친다)
     const { minutes, completed } = walkOutcome(startedAt, endedAt);
+    if (completed) {
+      logEvent('walk_complete');
+    } else {
+      logEvent('walk_stop', { elapsed_min: minutes });
+    }
     const startDate = toDateKey(new Date(startedAt));
     const goToResult = () =>
       router.replace({
@@ -146,13 +152,27 @@ export default function WalkScreen() {
     }, [onStop]),
   );
 
+  // 확인 창에서 고른 것 기록. 경과 분은 [그만하기]를 누른 때까지
+  const logPrompt = (shown: StopPrompt, choice: 'continue' | 'stop') => {
+    if (!walk) return;
+    logEvent('walk_stop_prompt', {
+      elapsed_min: Math.floor(elapsedMinutesExact(walk.startedAt, shown.pausedAt)),
+      line_id: shown.line.id,
+      choice,
+    });
+  };
+
   // [계속 걷기]: 확인 창을 보는 동안에도 걸었을 수 있으므로 실제 경과 시간으로 이어간다 (D-014)
-  const onContinue = () => setPrompt(null);
+  const onContinue = () => {
+    if (prompt) logPrompt(prompt, 'continue');
+    setPrompt(null);
+  };
 
   // [그만할래요]: [그만하기]를 누른 시각으로 끝낸다
   const onConfirmStop = () => {
     if (!walk || !prompt) return;
     const { pausedAt } = prompt;
+    logPrompt(prompt, 'stop');
     setPrompt(null);
     finish(walk, pausedAt);
   };
