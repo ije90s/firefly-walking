@@ -12,6 +12,7 @@
 
 | ID | 날짜 | 결정 | 상태 |
 | --- | --- | --- | --- |
+| D-036 | 2026-12-16 | 광고 ID를 모으지 않음 (Firebase 설정과 권한 제거) | 확정 |
 | D-035 | 2026-12-16 | 앱 ID는 `com.ije90s.banjjak` | 확정 |
 | D-034 | 2026-12-15 | 앱 이름은 "반짝 10분" | 확정 |
 | D-033 | 2026-12-15 | `app_open`은 새로 켤 때와 30초 넘게 나갔다 돌아올 때, 산책 중에는 알림으로 열 때만 | 확정 |
@@ -49,6 +50,16 @@
 | D-001 | 2026-09-24 | 회원가입·로그인·백엔드 없이 시작 | 확정 |
 
 ---
+
+## D-036. 광고 ID를 모으지 않음
+
+- **상태:** 확정
+- **내용:**
+    - Firebase Analytics의 광고 ID 수집을 끈다 (`firebase.json`의 `google_analytics_adid_collection_enabled: false`).
+    - Firebase가 자동으로 넣는 광고 관련 권한 3개(`AD_ID`, `ACCESS_ADSERVICES_AD_ID`, `ACCESS_ADSERVICES_ATTRIBUTION`)를 app.json `blockedPermissions`로 뺀다.
+    - Google Analytics의 Google 신호는 켜지 않는다.
+- **이유:** 광고가 없는 앱이라 필요 없다. 기획서 §6 이벤트는 광고 ID 없이 그대로 모인다. Play Console 광고 ID 신고, 데이터 보안 양식, 개인정보처리방침이 단순해진다.
+- **감수하는 점:** Analytics의 성별·연령·관심사 추정 보고서를 볼 수 없다 (베타 규모에서는 원래 가려짐).
 
 ## D-035. 앱 ID는 `com.ije90s.banjjak`
 

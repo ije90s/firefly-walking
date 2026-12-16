@@ -16,7 +16,12 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ije90s.banjjak",
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "blockedPermissions": [
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_ADSERVICES_AD_ID",
+        "android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
+      ]
     },
     "platforms": [
       "android"
