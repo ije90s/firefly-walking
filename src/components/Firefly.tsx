@@ -10,7 +10,7 @@ import {
   useClock,
   vec,
 } from '@shopify/react-native-skia';
-import { type ComponentRef, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
@@ -106,6 +106,13 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const wiggleP = useSharedValue(0);
   const roomUp = useSharedValue(0);
   const roomDown = useSharedValue(0);
+  // 큰 비행 중에는 터치를 받지 않는다. 날아간 자리에 있는 다른 버튼(배너 [닫기] 등)을 가리지 않게
+  const [flying, setFlying] = useState(false);
+  useEffect(() => {
+    if (!flying) return;
+    const timer = setTimeout(() => setFlying(false), FLY_MS);
+    return () => clearTimeout(timer);
+  }, [flying]);
 
   const play = useCallback(
     (kind: FireflyReaction) => {
@@ -123,6 +130,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
         roomDown.set(screenH * FLY_BOTTOM - center);
         flyP.set(0);
         flyP.set(withTiming(1, { duration: FLY_MS, easing: Easing.linear }));
+        setFlying(true);
       });
     },
     [flyP, wiggleP, roomUp, roomDown, screenH],
@@ -141,7 +149,12 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const reactionKind = reaction?.kind;
   useEffect(() => {
     if (!reactionKind) return;
-    if (reactionKind === 'fly') tapState.current = afterFly(Date.now());
+    if (reactionKind === 'fly') {
+      const now = Date.now();
+      // 눌러서 이미 날고 있으면 처음부터 다시 날지 않는다
+      if (now < tapState.current.flyingUntil) return;
+      tapState.current = afterFly(now);
+    }
     play(reactionKind);
     // id가 바뀔 때만 다시 보여 준다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -196,7 +209,11 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   );
 
   return (
-    <Animated.View ref={frameRef} style={[{ width: box, height: box }, moveStyle]}>
+    <Animated.View
+      ref={frameRef}
+      style={[{ width: box, height: box }, moveStyle]}
+      pointerEvents={flying ? 'none' : 'auto'}
+    >
       <Pressable
         style={[styles.frame, { width: box, height: box }]}
         disabled={!onTap}
