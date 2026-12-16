@@ -3,8 +3,7 @@
 //
 // 배포용 빌드에서만 Firebase Analytics로 보낸다. development build는 1초 = 1분이라 경과 분이 틀리므로
 // 보내지 않고 Metro 터미널에 찍기만 한다.
-// firebase.json에서 자동 수집을 꺼 두었기 때문에, 개발 빌드는 Firebase 자동 이벤트(first_open 등)도 보내지 않는다.
-// 배포용 빌드는 첫 이벤트를 보낼 때 수집을 켠다.
+// Firebase 자동 이벤트(first_open 등)도 개발 빌드에서는 보내지 않는다. 앱이 켜질 때 initAnalytics()에서 켜고 끈다.
 
 import {
   getAnalytics,
@@ -54,16 +53,22 @@ export function logEvent<K extends AnalyticsEventName>(
   sendToFirebase(name, values);
 }
 
-let collectionEnabled = false;
+/**
+ * 앱이 켜질 때 한 번 부른다. 배포용 빌드만 수집을 켜고, 개발 빌드는 끈다.
+ * firebase.json에서 기본값을 꺼 두었지만, Android는 이 설정을 기기에 저장해 다음 실행에도 쓰므로
+ * 배포용 빌드를 깔았던 폰에 개발 빌드를 덮어 깔아도 꺼지도록 매번 정한다.
+ */
+export function initAnalytics(): void {
+  try {
+    setAnalyticsCollectionEnabled(getAnalytics(), !__DEV__).catch(() => {});
+  } catch {
+    // 설정에 실패해도 화면 동작은 그대로 둔다
+  }
+}
 
 function sendToFirebase(name: string, values: Record<string, string | number>): void {
   try {
-    const analytics = getAnalytics();
-    if (!collectionEnabled) {
-      collectionEnabled = true;
-      setAnalyticsCollectionEnabled(analytics, true).catch(() => {});
-    }
-    firebaseLogEvent(analytics, name, values);
+    firebaseLogEvent(getAnalytics(), name, values);
   } catch {
     // 기록에 실패해도 화면 동작은 그대로 둔다
   }
