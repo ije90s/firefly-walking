@@ -8,6 +8,7 @@ import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
 import { LightDrop } from '../src/components/LightDrop';
 import { isDateKey, toDateKey } from '../src/rules/date';
+import { answerReaction } from '../src/rules/fireflyReaction';
 import { glowLevel, growthStage } from '../src/rules/growth';
 import {
   addLightDate,
@@ -42,7 +43,8 @@ type Answered = { answer: FeedbackAnswer; granted: boolean; lights: number };
 type Params = { minutes?: string; completed?: string; startDate?: string; startedAt?: string };
 
 // S4 결과. 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012).
-// 아직 없는 것 (2주 차, 반딧불이 그림과 함께): 빛 방울 흡수 연출, 날아다님·제자리 반짝임, 반딧불이 터치
+// 답한 뒤 반딧불이 반응: "사실 못 나갔어"는 제자리 반짝임, 빛 없이 상쾌·그냥은 큰 비행 (D-015, D-028).
+// 아직 없는 것: 빛 방울 흡수 연출 (생기면 그동안은 반딧불이 터치를 받지 않는다, D-015)
 export default function ResultScreen() {
   const params = useLocalSearchParams<Params>();
   const [result, setResult] = useState<WalkResult | null>(null);
@@ -138,13 +140,19 @@ export default function ResultScreen() {
     ? answerText(answered.answer, answered.granted, result.isToday)
     : resultText(result.kind, result.minutes, result.completed, result.isToday);
   const lights = answered ? answered.lights : result.lights;
+  const reaction = answered ? answerReaction(answered.answer, answered.granted) : null;
   // 모은 빛 방울은 그날 첫 빛일 때만, 답하기 전까지 반딧불이 아래에서 기다린다
   const showDrop = result.kind === 'firstLight' && !answered;
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.top}>
-        <Firefly stage={growthStage(lights)} glow={glowLevel(lights)} />
+        <Firefly
+          stage={growthStage(lights)}
+          glow={glowLevel(lights)}
+          onTap={() => logEvent('firefly_tap', { screen: 'result' })}
+          reaction={reaction ? { kind: reaction, id: 1 } : null}
+        />
         <View style={[styles.drop, !showDrop && styles.hidden]}>
           <LightDrop
             progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}

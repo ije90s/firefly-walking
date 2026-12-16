@@ -541,7 +541,11 @@ export default function HomeScreen() {
 
       <View style={styles.stage}>
         {home.status !== 'loading' && (
-          <Firefly stage={growthStage(lights)} glow={glowLevel(lights)} />
+          <Firefly
+            stage={growthStage(lights)}
+            glow={glowLevel(lights)}
+            onTap={() => logEvent('firefly_tap', { screen: 'home' })}
+          />
         )}
       </View>
 

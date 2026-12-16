@@ -10,10 +10,28 @@ import {
   useClock,
   vec,
 } from '@shopify/react-native-skia';
-import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { type SharedValue, useDerivedValue, useReducedMotion } from 'react-native-reanimated';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import Animated, {
+  Easing,
+  type SharedValue,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
+import {
+  afterFly,
+  FLY_MS,
+  type FireflyReaction,
+  flyMotion,
+  INITIAL_TAP_STATE,
+  tapReaction,
+  WIGGLE_MS,
+  wiggleMotion,
+} from '../rules/fireflyReaction';
 import { type GrowthStage, stageScale } from '../rules/growth';
 
 export type FireflyProps = {
@@ -23,6 +41,13 @@ export type FireflyProps = {
   glow: number;
   /** 1단계일 때 몸 지름 (dp). 단계마다 14%씩 커진다 */
   baseSize?: number;
+  /**
+   * 넘기면 누를 수 있다 (D-015). 누른 반딧불이가 반응할 때 부른다 (firefly_tap 기록용).
+   * 큰 비행 중에 눌러 반응하지 않을 때는 부르지 않는다
+   */
+  onTap?: () => void;
+  /** 화면이 띄우는 반응 (S4 답 뒤). id가 바뀔 때마다 한 번 보여 준다 */
+  reaction?: { kind: FireflyReaction; id: number } | null;
 };
 
 // 빛 색 #D8F26A와 빛 가운데의 밝은 색 (prototype.html COL, D-011)
@@ -40,7 +65,12 @@ const UNITS_PER_BASE = 25;
 /** prototype은 빛 번짐을 화면 전체에 그린다. 여기서는 그림판(Canvas, 칸의 2배) 안에 들어오게 줄인다 */
 const HALO_SCALE = 0.62;
 
+/** 큰 비행: 화면 위쪽 14% 지점까지 올라가고, 52% 지점(대사 바로 위)까지 내려온다 */
+const FLY_TOP = 0.14;
+const FLY_BOTTOM = 0.52;
+
 function rgba(rgb: string, alpha: number): string {
+  'worklet';
   return `rgba(${rgb}, ${Math.min(1, Math.max(0, alpha))})`;
 }
 
@@ -50,10 +80,13 @@ function rgba(rgb: string, alpha: number): string {
  * - 밝기(glow): 꼬리 빛의 세기와 빛 번짐의 크기
  * - 늘 하는 움직임: 위아래로 떠 있기, 날갯짓, 빛 깜빡임. 휴대폰의 "애니메이션 줄이기"가 켜져 있으면 멈춘다
  *
- * 화면이 차지하는 칸은 임시 원 때와 같다 (몸 지름 × 3). 빛 번짐은 그 칸보다 넓게 그리고, 터치는 받지 않는다.
- * 나중에 더할 입력: 반응(큰 비행·제자리 반짝임), 1보다 밝은 반짝임, 터치(firefly_tap) (D-015, D-028)
+ * - 반응 (D-015, D-028): 누르면 큰 비행 또는 제자리 반짝임 (규칙은 src/rules/fireflyReaction.ts).
+ *   반응하는 동안은 평소보다 밝아진다. "애니메이션 줄이기"가 켜져 있으면 움직이지 않고 반짝이기만 한다
+ *
+ * 화면이 차지하는 칸은 임시 원 때와 같다 (몸 지름 × 3). 이 칸 전체가 터치 영역이다 (그림보다 넉넉하게).
+ * 빛 번짐은 그 칸보다 넓게 그린다. 큰 비행은 칸 밖으로 날아갔다가 돌아온다.
  */
-export function Firefly({ stage, glow, baseSize = 48 }: FireflyProps) {
+export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: FireflyProps) {
   const size = baseSize * stageScale(stage);
   const box = size * 3;
   const canvasSize = box * 2;
@@ -65,6 +98,66 @@ export function Firefly({ stage, glow, baseSize = 48 }: FireflyProps) {
   // 초 단위 시간. 애니메이션 줄이기면 0에 멈춘다
   const t = useDerivedValue(() => (reduceMotion ? 0 : clock.value / 1000));
 
+  // 반응. 진행은 0~1, 0이면 쉬는 중
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const frameRef = useRef<ComponentRef<typeof Animated.View>>(null);
+  const tapState = useRef(INITIAL_TAP_STATE);
+  const flyP = useSharedValue(0);
+  const wiggleP = useSharedValue(0);
+  const roomUp = useSharedValue(0);
+  const roomDown = useSharedValue(0);
+
+  const play = useCallback(
+    (kind: FireflyReaction) => {
+      // 진행은 0에서 1로 간다. 1(끝)에서는 움직임이 없으므로 0으로 되돌리지 않는다
+      if (kind === 'wiggle') {
+        wiggleP.set(0);
+        wiggleP.set(withTiming(1, { duration: WIGGLE_MS, easing: Easing.linear }));
+        return;
+      }
+      wiggleP.set(1);
+      // 지금 화면에서의 자리를 재서 위아래로 날 수 있는 거리를 정한다
+      frameRef.current?.measureInWindow((_x, y, _w, h) => {
+        const center = y + h / 2;
+        roomUp.set(center - screenH * FLY_TOP);
+        roomDown.set(screenH * FLY_BOTTOM - center);
+        flyP.set(0);
+        flyP.set(withTiming(1, { duration: FLY_MS, easing: Easing.linear }));
+      });
+    },
+    [flyP, wiggleP, roomUp, roomDown, screenH],
+  );
+
+  const onPress = () => {
+    const next = tapReaction(tapState.current, Date.now());
+    tapState.current = next.state;
+    if (!next.reaction) return;
+    play(next.reaction);
+    onTap?.();
+  };
+
+  // 화면이 띄운 반응. 큰 비행이면 터치 쪽 시각도 맞춘다 (비행 중 터치 무시, 끝난 뒤 10초는 작은 반응)
+  const reactionId = reaction?.id;
+  const reactionKind = reaction?.kind;
+  useEffect(() => {
+    if (!reactionKind) return;
+    if (reactionKind === 'fly') tapState.current = afterFly(Date.now());
+    play(reactionKind);
+    // id가 바뀔 때만 다시 보여 준다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reactionId, reactionKind]);
+
+  const moveStyle = useAnimatedStyle(() => {
+    if (reduceMotion) return { transform: [{ translateX: 0 }, { translateY: 0 }] };
+    const f = flyMotion(flyP.get(), roomUp.get(), roomDown.get(), screenW);
+    const w = wiggleMotion(wiggleP.get(), s);
+    return { transform: [{ translateX: f.x + w.x }, { translateY: f.y }] };
+  });
+  // 반응 중 밝기 배율 (1이 평소)
+  const flash = useDerivedValue(() =>
+    Math.max(flyMotion(flyP.get(), 0, 0, 0).flash, wiggleMotion(wiggleP.get(), 0).flash),
+  );
+
   // 몸 가운데(가슴)가 그림 칸 가운데보다 조금 위에 오게 (머리·더듬이보다 꼬리가 길다)
   const x = canvasSize / 2;
   const y = canvasSize / 2 - 2 * s;
@@ -74,12 +167,22 @@ export function Firefly({ stage, glow, baseSize = 48 }: FireflyProps) {
   const flick = useDerivedValue(() =>
     reduceMotion ? 1 : 1 + 0.05 * Math.sin(t.value * 2.3) + 0.03 * Math.sin(t.value * 5.1 + 1),
   );
-  const haloR = useDerivedValue(() => s * (24 + 90 * g) * HALO_SCALE * flick.value);
+  const haloR = useDerivedValue(
+    () => s * (24 + 90 * g) * HALO_SCALE * flick.value * (1 + (flash.value - 1) * 0.35),
+  );
+  const haloColors = useDerivedValue(() => [
+    rgba(LIGHT_RGB, (0.22 + 0.5 * g) * flash.value),
+    rgba(LIGHT_RGB, (0.06 + 0.2 * g) * flash.value),
+    rgba(LIGHT_RGB, 0),
+  ]);
   const flap = useDerivedValue(() => Math.sin(t.value * 10) * 0.22);
 
   const abdomenRx = (7 + stage * 0.6) * s;
   const abdomenRy = (10 + stage * 0.8) * s;
-  const lamp = Math.min(1, 0.2 + 0.8 * g);
+  const lampColors = useDerivedValue(() => {
+    const lamp = Math.min(1, (0.2 + 0.8 * g) * flash.value);
+    return [rgba(CORE_RGB, lamp), rgba(LIGHT_RGB, lamp * 0.95), rgba(LIGHT_RGB, lamp * 0.35)];
+  });
 
   const antennae = useMemo(
     () =>
@@ -93,134 +196,135 @@ export function Firefly({ stage, glow, baseSize = 48 }: FireflyProps) {
   );
 
   return (
-    <View
-      style={[styles.frame, { width: box, height: box }]}
-      accessible
-      accessibilityLabel={`반딧불이 ${stage}단계`}
-    >
-      <Canvas
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          width: canvasSize,
-          height: canvasSize,
-          left: (box - canvasSize) / 2,
-          top: (box - canvasSize) / 2,
-        }}
+    <Animated.View ref={frameRef} style={[{ width: box, height: box }, moveStyle]}>
+      <Pressable
+        style={[styles.frame, { width: box, height: box }]}
+        disabled={!onTap}
+        onPress={onPress}
+        accessible
+        accessibilityRole={onTap ? 'button' : undefined}
+        accessibilityLabel={`반딧불이 ${stage}단계`}
       >
-        <Group transform={bob}>
-          {/* 빛 번짐 */}
-          <Circle cx={x} cy={tailY} r={haloR}>
-            <RadialGradient
-              c={vec(x, tailY)}
-              r={haloR}
-              colors={[
-                rgba(LIGHT_RGB, 0.22 + 0.5 * g),
-                rgba(LIGHT_RGB, 0.06 + 0.2 * g),
-                rgba(LIGHT_RGB, 0),
-              ]}
-              positions={[0, 0.35, 1]}
-            />
-          </Circle>
+        <Canvas
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            width: canvasSize,
+            height: canvasSize,
+            left: (box - canvasSize) / 2,
+            top: (box - canvasSize) / 2,
+          }}
+        >
+          <Group transform={bob}>
+            {/* 빛 번짐 */}
+            <Circle cx={x} cy={tailY} r={haloR}>
+              <RadialGradient
+                c={vec(x, tailY)}
+                r={haloR}
+                colors={haloColors}
+                positions={[0, 0.35, 1]}
+              />
+            </Circle>
 
-          {/* 날개: 가슴에서 뻗어 나와 배 쪽으로 기운다 */}
-          {stage === 1 ? (
-            [-1, 1].map((d) => (
-              <Wing key={d} cx={x + d * 6.5 * s} cy={y - 2 * s} rx={3.5 * s} ry={2.4 * s} rotate={d * 0.6} />
-            ))
-          ) : (
-            [-1, 1].map((d) => {
-              const w = stage >= 3 ? 1.35 : 1;
-              return (
-                <Group key={d}>
-                  <FlappingWing
-                    cx={x + d * 10 * s * w}
-                    cy={y - 1 * s}
-                    rx={11 * s * w}
-                    ry={5.5 * s * w}
-                    side={d}
-                    tilt={0.45}
-                    flap={flap}
-                  />
-                  {stage >= 3 && (
+            {/* 날개: 가슴에서 뻗어 나와 배 쪽으로 기운다 */}
+            {stage === 1 ? (
+              [-1, 1].map((d) => (
+                <Wing key={d} cx={x + d * 6.5 * s} cy={y - 2 * s} rx={3.5 * s} ry={2.4 * s} rotate={d * 0.6} />
+              ))
+            ) : (
+              [-1, 1].map((d) => {
+                const w = stage >= 3 ? 1.35 : 1;
+                return (
+                  <Group key={d}>
                     <FlappingWing
-                      cx={x + d * 8.5 * s}
-                      cy={y + 5 * s}
-                      rx={7 * s}
-                      ry={3.5 * s}
+                      cx={x + d * 10 * s * w}
+                      cy={y - 1 * s}
+                      rx={11 * s * w}
+                      ry={5.5 * s * w}
                       side={d}
-                      tilt={0.9}
+                      tilt={0.45}
                       flap={flap}
                     />
-                  )}
-                </Group>
-              );
-            })
-          )}
+                    {stage >= 3 && (
+                      <FlappingWing
+                        cx={x + d * 8.5 * s}
+                        cy={y + 5 * s}
+                        rx={7 * s}
+                        ry={3.5 * s}
+                        side={d}
+                        tilt={0.9}
+                        flap={flap}
+                      />
+                    )}
+                  </Group>
+                );
+              })
+            )}
 
-          {/* 배 (빛나는 곳) */}
-          <Oval
-            x={x - abdomenRx}
-            y={tailY - abdomenRy}
-            width={abdomenRx * 2}
-            height={abdomenRy * 2}
-            color={ABDOMEN}
-          />
-          <Oval x={x - abdomenRx} y={tailY - abdomenRy} width={abdomenRx * 2} height={abdomenRy * 2}>
-            {/* 가장 밝은 곳은 배 가운데보다 조금 아래 (prototype의 두 점 그라데이션) */}
-            <TwoPointConicalGradient
-              start={vec(x, tailY + 2 * s)}
-              startR={0}
-              end={vec(x, tailY)}
-              endR={(10 + stage) * s}
-              colors={[rgba(CORE_RGB, lamp), rgba(LIGHT_RGB, lamp * 0.95), rgba(LIGHT_RGB, lamp * 0.35)]}
-              positions={[0, 0.55, 1]}
-            />
-          </Oval>
-
-          {/* 가슴과 머리, 눈 */}
-          <Oval x={x - 6.5 * s} y={y - 10 * s} width={13 * s} height={12 * s} color={BODY} />
-          <Oval x={x - 5.5 * s} y={y - 18.2 * s} width={11 * s} height={10.4 * s} color={BODY} />
-          {[-1, 1].map((d) => (
+            {/* 배 (빛나는 곳) */}
             <Oval
-              key={d}
-              x={x + d * 2.2 * s - 1.1 * s}
-              y={y - 13.5 * s - 1.2 * s}
-              width={2.2 * s}
-              height={2.4 * s}
-              color={EYE}
+              x={x - abdomenRx}
+              y={tailY - abdomenRy}
+              width={abdomenRx * 2}
+              height={abdomenRy * 2}
+              color={ABDOMEN}
             />
-          ))}
+            <Oval x={x - abdomenRx} y={tailY - abdomenRy} width={abdomenRx * 2} height={abdomenRy * 2}>
+              {/* 가장 밝은 곳은 배 가운데보다 조금 아래 (prototype의 두 점 그라데이션) */}
+              <TwoPointConicalGradient
+                start={vec(x, tailY + 2 * s)}
+                startR={0}
+                end={vec(x, tailY)}
+                endR={(10 + stage) * s}
+                colors={lampColors}
+                positions={[0, 0.55, 1]}
+              />
+            </Oval>
 
-          {/* 더듬이. 3단계부터 끝이 빛난다 */}
-          {antennae.map((path, i) => (
-            <Path
-              key={i}
-              path={path}
-              style="stroke"
-              strokeWidth={1.2 * Math.min(s, 1.6)}
-              color={ANTENNA}
-            />
-          ))}
-          {stage >= 3 &&
-            [-1, 1].map((d) => (
-              <Circle
+            {/* 가슴과 머리, 눈 */}
+            <Oval x={x - 6.5 * s} y={y - 10 * s} width={13 * s} height={12 * s} color={BODY} />
+            <Oval x={x - 5.5 * s} y={y - 18.2 * s} width={11 * s} height={10.4 * s} color={BODY} />
+            {[-1, 1].map((d) => (
+              <Oval
                 key={d}
-                cx={x + d * 8 * s}
-                cy={y - 26 * s}
-                r={1.5 * s}
-                color={rgba(LIGHT_RGB, 0.5 + 0.5 * g)}
+                x={x + d * 2.2 * s - 1.1 * s}
+                y={y - 13.5 * s - 1.2 * s}
+                width={2.2 * s}
+                height={2.4 * s}
+                color={EYE}
               />
             ))}
 
-          {/* 4단계: 둘레를 도는 빛 알갱이 5개 */}
-          {stage >= 4 &&
-            [0, 1, 2, 3, 4].map((i) => (
-              <Sparkle key={i} index={i} cx={x} cy={tailY - 6 * s} s={s} t={t} />
+            {/* 더듬이. 3단계부터 끝이 빛난다 */}
+            {antennae.map((path, i) => (
+              <Path
+                key={i}
+                path={path}
+                style="stroke"
+                strokeWidth={1.2 * Math.min(s, 1.6)}
+                color={ANTENNA}
+              />
             ))}
-        </Group>
-      </Canvas>
-    </View>
+            {stage >= 3 &&
+              [-1, 1].map((d) => (
+                <Circle
+                  key={d}
+                  cx={x + d * 8 * s}
+                  cy={y - 26 * s}
+                  r={1.5 * s}
+                  color={rgba(LIGHT_RGB, 0.5 + 0.5 * g)}
+                />
+              ))}
+
+            {/* 4단계: 둘레를 도는 빛 알갱이 5개 */}
+            {stage >= 4 &&
+              [0, 1, 2, 3, 4].map((i) => (
+                <Sparkle key={i} index={i} cx={x} cy={tailY - 6 * s} s={s} t={t} />
+              ))}
+          </Group>
+        </Canvas>
+      </Pressable>
+    </Animated.View>
   );
 }
 
