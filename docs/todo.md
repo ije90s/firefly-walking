@@ -28,7 +28,7 @@
 - [x] 권한 거부 배너 (거부 뒤 처음 보는 홈에서 한 번만, [켜기]는 휴대폰 설정)
 - [x] 알림으로 열었을 때 진입 경로 구분 (리마인드 / 다시 알림 / 완료 알림 / 직접 실행). `app_open`을 보내는 때는 D-033
 - [x] 이벤트 9종을 화면에 연결 (`src/analytics`). 지금은 개발 빌드에서 Metro 터미널에 찍기만 함. `firefly_tap`은 터치 반응 때
-- [ ] Firebase Analytics 연결 (google-services.json은 공개 저장소라 git에 넣지 않음). 개발 빌드는 1초 = 1분이라 경과 분이 틀리므로 이벤트와 자동 수집을 모두 끔. 배포용 빌드로 Firebase DebugView에서 확인
+- [x] Firebase Analytics 연결 (google-services.json은 공개 저장소라 git에 넣지 않음). 개발 빌드는 1초 = 1분이라 경과 분이 틀리므로 이벤트와 자동 수집을 모두 끔. 배포용 빌드로 Firebase DebugView에서 확인
 - [ ] Firebase 콘솔에서 이벤트 속성(`entry`, `elapsed_min` 등)을 맞춤 측정기준으로 등록 (등록해야 보고서에서 나눠 볼 수 있음)
 - [ ] 반딧불이 기본 그림 (Skia), 성장 4단계, 빛에 따른 밝기
 - [ ] 반딧불이 터치 반응 + `firefly_tap` 이벤트
