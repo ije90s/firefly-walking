@@ -6,6 +6,11 @@
 
 프로젝트 소개 페이지: [반딧불이 산책 프로젝트](https://claude.ai/artifact/1oK9d8CPQmurfMTDgsTiDo) (문제 정의, 제품 규칙, 주요 결정, 기술 구조, 작업 방식, 진행 상황)
 
+## 빌드 준비
+
+`npm run android` 전에 Firebase 콘솔에서 받은 `google-services.json`을 프로젝트 맨 위(`app.json` 옆)에 둔다.
+공개 저장소라 git에 넣지 않는다. 이 파일이 없으면 빌드가 실패한다.
+
 ## 문서
 
 | 문서 | 내용 |
