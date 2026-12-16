@@ -1,9 +1,15 @@
 // 사용 이벤트 기록 (PRD §6). 화면은 이 파일의 logEvent만 부른다.
 // 이벤트 이름과 속성은 아래 AnalyticsEvents에 모아 두고, 이름이나 속성을 틀리면 타입 검사에서 걸린다.
 //
-// 아직 Firebase를 붙이지 않았다 (앱 ID를 정한 뒤 붙임). 지금은 보내지 않고,
-// development build에서만 Metro 터미널에 찍어 이벤트가 제때 나가는지 확인한다.
-// 개발 빌드는 1초 = 1분이라 경과 분이 틀리므로 Firebase를 붙인 뒤에도 개발 빌드에서는 보내지 않는다.
+// 배포용 빌드에서만 Firebase Analytics로 보낸다. development build는 1초 = 1분이라 경과 분이 틀리므로
+// 보내지 않고 Metro 터미널에 찍기만 한다.
+// Firebase 자동 이벤트(first_open 등)도 개발 빌드에서는 보내지 않는다. 앱이 켜질 때 initAnalytics()에서 켜고 끈다.
+
+import {
+  getAnalytics,
+  logEvent as firebaseLogEvent,
+  setAnalyticsCollectionEnabled,
+} from '@react-native-firebase/analytics';
 
 import type { EntryPath } from '../rules/entry';
 import type { FeedbackAnswer } from '../rules/light';
@@ -42,6 +48,29 @@ export function logEvent<K extends AnalyticsEventName>(
   const values = toParams(params[0] ?? {});
   if (__DEV__) {
     console.log(`[analytics] ${name}`, values);
+    return;
+  }
+  sendToFirebase(name, values);
+}
+
+/**
+ * 앱이 켜질 때 한 번 부른다. 배포용 빌드만 수집을 켜고, 개발 빌드는 끈다.
+ * firebase.json에서 기본값을 꺼 두었지만, Android는 이 설정을 기기에 저장해 다음 실행에도 쓰므로
+ * 배포용 빌드를 깔았던 폰에 개발 빌드를 덮어 깔아도 꺼지도록 매번 정한다.
+ */
+export function initAnalytics(): void {
+  try {
+    setAnalyticsCollectionEnabled(getAnalytics(), !__DEV__).catch(() => {});
+  } catch {
+    // 설정에 실패해도 화면 동작은 그대로 둔다
+  }
+}
+
+function sendToFirebase(name: string, values: Record<string, string | number>): void {
+  try {
+    firebaseLogEvent(getAnalytics(), name, values);
+  } catch {
+    // 기록에 실패해도 화면 동작은 그대로 둔다
   }
 }
 
