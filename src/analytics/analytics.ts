@@ -33,7 +33,7 @@ export type AnalyticsEvents = {
   reminder_set: { enabled: boolean; time: string };
   /** 시스템 알림 권한 팝업의 결과 */
   permission_result: { granted: boolean };
-  /** 반딧불이를 눌러 반응함 (D-015). 큰 비행 중에 눌러 반응하지 않은 터치는 세지 않는다 */
+  /** 반딧불이를 눌러 반응함 (D-015). 큰 비행 중에 눌러 반응하지 않은 터치는 세지 않는다 (D-037) */
   firefly_tap: { screen: 'home' | 'result' };
 };
 
