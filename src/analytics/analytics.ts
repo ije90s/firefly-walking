@@ -1,9 +1,16 @@
 // 사용 이벤트 기록 (PRD §6). 화면은 이 파일의 logEvent만 부른다.
 // 이벤트 이름과 속성은 아래 AnalyticsEvents에 모아 두고, 이름이나 속성을 틀리면 타입 검사에서 걸린다.
 //
-// 아직 Firebase를 붙이지 않았다 (앱 ID를 정한 뒤 붙임). 지금은 보내지 않고,
-// development build에서만 Metro 터미널에 찍어 이벤트가 제때 나가는지 확인한다.
-// 개발 빌드는 1초 = 1분이라 경과 분이 틀리므로 Firebase를 붙인 뒤에도 개발 빌드에서는 보내지 않는다.
+// 배포용 빌드에서만 Firebase Analytics로 보낸다. development build는 1초 = 1분이라 경과 분이 틀리므로
+// 보내지 않고 Metro 터미널에 찍기만 한다.
+// firebase.json에서 자동 수집을 꺼 두었기 때문에, 개발 빌드는 Firebase 자동 이벤트(first_open 등)도 보내지 않는다.
+// 배포용 빌드는 첫 이벤트를 보낼 때 수집을 켠다.
+
+import {
+  getAnalytics,
+  logEvent as firebaseLogEvent,
+  setAnalyticsCollectionEnabled,
+} from '@react-native-firebase/analytics';
 
 import type { EntryPath } from '../rules/entry';
 import type { FeedbackAnswer } from '../rules/light';
@@ -42,6 +49,23 @@ export function logEvent<K extends AnalyticsEventName>(
   const values = toParams(params[0] ?? {});
   if (__DEV__) {
     console.log(`[analytics] ${name}`, values);
+    return;
+  }
+  sendToFirebase(name, values);
+}
+
+let collectionEnabled = false;
+
+function sendToFirebase(name: string, values: Record<string, string | number>): void {
+  try {
+    const analytics = getAnalytics();
+    if (!collectionEnabled) {
+      collectionEnabled = true;
+      setAnalyticsCollectionEnabled(analytics, true).catch(() => {});
+    }
+    firebaseLogEvent(analytics, name, values);
+  } catch {
+    // 기록에 실패해도 화면 동작은 그대로 둔다
   }
 }
 
