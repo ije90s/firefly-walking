@@ -1,15 +1,28 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { logEvent } from '../src/analytics/analytics';
 import { Button } from '../src/components/Button';
-import { Firefly } from '../src/components/Firefly';
+import { Firefly, fireflyTail } from '../src/components/Firefly';
 import { LightDrop } from '../src/components/LightDrop';
 import { isDateKey, toDateKey } from '../src/rules/date';
 import { answerReaction } from '../src/rules/fireflyReaction';
 import { glowLevel, growthStage } from '../src/rules/growth';
+import {
+  ABSORB_FLIGHT_MS,
+  ABSORB_GLOW_MS,
+  absorbFlight,
+  DROP_FADE_MS,
+} from '../src/rules/lightDrop';
 import {
   addLightDate,
   type FeedbackAnswer,
@@ -44,13 +57,22 @@ type Params = { minutes?: string; completed?: string; startDate?: string; starte
 
 // S4 결과. 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012).
 // 답한 뒤 반딧불이 반응: "사실 못 나갔어"는 제자리 반짝임, 빛 없이 상쾌·그냥은 큰 비행 (D-015, D-028).
-// 아직 없는 것: 빛 방울 흡수 연출 (생기면 그동안은 반딧불이 터치를 받지 않는다, D-015)
+// 빛을 받으면 빛 방울이 반딧불이 꼬리로 날아가 흡수되고 반딧불이가 밝아진다 (D-012). 그동안은 터치를 받지 않는다 (D-015).
+// "사실 못 나갔어"면 빛 방울이 조용히 사라진다.
 export default function ResultScreen() {
   const params = useLocalSearchParams<Params>();
   const [result, setResult] = useState<WalkResult | null>(null);
   const [answered, setAnswered] = useState<Answered | null>(null);
   // 답 저장은 한 번만
   const saving = useRef(false);
+
+  // 빛 방울 흡수 연출. 방울이 꼬리에 닿으면(arrived) 빛이 늘어난 모습으로 바꾸고 반짝인다
+  const reduceMotion = useReducedMotion();
+  const [arrived, setArrived] = useState(false);
+  const [absorbDone, setAbsorbDone] = useState(false);
+  const flight = useSharedValue(0);
+  const dropOpacity = useSharedValue(1);
+  const flyDistance = useSharedValue(0);
 
   // 3분 이상이면 저장된 질문(pendingFeedback)을 쓴다. 앱을 껐다 켜서 홈에서 왔을 때도 같다.
   // 3분 미만은 질문을 저장하지 않으므로 S3가 넘긴 값을 쓴다.
@@ -110,6 +132,40 @@ export default function ResultScreen() {
       });
   };
 
+  // 답한 뒤 빛 방울: 빛을 받았으면 흡수, 아니면 조용히 사라짐
+  const absorbs = answered !== null && answered.granted && result?.kind === 'firstLight';
+  useEffect(() => {
+    if (!answered || !result) return;
+    if (!absorbs) {
+      dropOpacity.set(reduceMotion ? 0 : withTiming(0, { duration: DROP_FADE_MS }));
+      return;
+    }
+    // 방울 칸 가운데에서 반딧불이 꼬리까지 (위로 가므로 음수)
+    const { box, tailY } = fireflyTail(growthStage(result.lights));
+    flyDistance.set(tailY - (box + DROP_OFFSET + DROP_SIZE / 2));
+    const flightMs = reduceMotion ? 0 : ABSORB_FLIGHT_MS;
+    flight.set(reduceMotion ? 1 : withTiming(1, { duration: flightMs, easing: Easing.linear }));
+    const arrive = setTimeout(() => setArrived(true), flightMs);
+    const done = setTimeout(() => setAbsorbDone(true), flightMs + ABSORB_GLOW_MS);
+    return () => {
+      clearTimeout(arrive);
+      clearTimeout(done);
+    };
+    // 답했을 때 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answered]);
+
+  // 방울이 날아가고 반딧불이가 밝아지는 동안
+  const absorbing = absorbs && !absorbDone;
+
+  const dropStyle = useAnimatedStyle(() => {
+    const f = absorbFlight(flight.get());
+    return {
+      opacity: flight.get() >= 1 ? 0 : dropOpacity.get(),
+      transform: [{ translateY: f.travel * flyDistance.get() }, { scale: f.scale }],
+    };
+  });
+
   const next = screenAfterResult(result?.completed ?? false, answered?.granted ?? false);
 
   const onNext = useCallback(() => {
@@ -139,10 +195,17 @@ export default function ResultScreen() {
   const text = answered
     ? answerText(answered.answer, answered.granted, result.isToday)
     : resultText(result.kind, result.minutes, result.completed, result.isToday);
-  const lights = answered ? answered.lights : result.lights;
-  const reaction = answered ? answerReaction(answered.answer, answered.granted) : null;
-  // 모은 빛 방울은 그날 첫 빛일 때만, 답하기 전까지 반딧불이 아래에서 기다린다
-  const showDrop = result.kind === 'firstLight' && !answered;
+  // 흡수 연출 중에는 방울이 꼬리에 닿을 때까지 받기 전 빛으로 보여 준다
+  const lights = answered && (!absorbs || arrived) ? answered.lights : result.lights;
+  const reaction = !answered
+    ? null
+    : absorbs
+      ? arrived
+        ? 'absorb'
+        : null
+      : answerReaction(answered.answer, answered.granted);
+  // 모은 빛 방울은 그날 첫 빛일 때만 반딧불이 아래에서 기다린다
+  const showDrop = result.kind === 'firstLight';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -150,15 +213,15 @@ export default function ResultScreen() {
         <Firefly
           stage={growthStage(lights)}
           glow={glowLevel(lights)}
-          onTap={() => logEvent('firefly_tap', { screen: 'result' })}
+          onTap={absorbing ? undefined : () => logEvent('firefly_tap', { screen: 'result' })}
           reaction={reaction ? { kind: reaction, id: 1 } : null}
         />
-        <View style={[styles.drop, !showDrop && styles.hidden]}>
+        <Animated.View style={[styles.drop, dropStyle, !showDrop && styles.hidden]}>
           <LightDrop
             progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}
-            size={56}
+            size={DROP_SIZE}
           />
-        </View>
+        </Animated.View>
       </View>
 
       <View style={styles.spacer} />
@@ -188,6 +251,10 @@ export default function ResultScreen() {
   );
 }
 
+/** 반딧불이 아래 빛 방울 높이와, 반딧불이 칸에 겹치는 정도 (dp) */
+const DROP_SIZE = 56;
+const DROP_OFFSET = -8;
+
 /** S3가 넘긴 값. 3분 미만이거나, S3에서 질문 저장에 실패했을 때 쓴다 */
 function fromParams(params: Params): { minutes: number; completed: boolean; startDate: string } | null {
   const minutes = Number(params.minutes);
@@ -208,7 +275,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   drop: {
-    marginTop: -8,
+    marginTop: DROP_OFFSET,
   },
   hidden: {
     opacity: 0,

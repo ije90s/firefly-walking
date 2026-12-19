@@ -18,3 +18,13 @@ export const colors = {
   /** 시트 뒤 화면을 어둡게 */
   scrim: 'rgba(0, 0, 0, 0.45)',
 } as const;
+
+/** 빛 색과 빛 가운데의 밝은 색을 "r, g, b"로 (prototype.html COL). 진하기를 바꿔 가며 그리는 반딧불이·빛 방울에 쓴다 */
+export const lightRgb = '216, 242, 106';
+export const coreRgb = '246, 255, 214';
+
+/** "r, g, b"와 진하기(0~1로 자름)로 rgba 색 문자열. 애니메이션 쪽(UI 스레드)에서도 부른다 */
+export function rgba(rgb: string, alpha: number): string {
+  'worklet';
+  return `rgba(${rgb}, ${Math.min(1, Math.max(0, alpha))})`;
+}

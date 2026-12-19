@@ -33,11 +33,13 @@ import {
   wiggleMotion,
 } from '../rules/fireflyReaction';
 import { type GrowthStage, stageScale } from '../rules/growth';
+import { ABSORB_FLASH_MS, ABSORB_GLOW_MS, absorbFlash } from '../rules/lightDrop';
+import { coreRgb, lightRgb, rgba } from '../theme';
 
 export type FireflyProps = {
   /** 성장 단계 1~4. growthStage(누적 빛)로 계산해서 넘긴다 */
   stage: GrowthStage;
-  /** 밝기 0~1. glowLevel(누적 빛)로 계산해서 넘긴다. S4 빛 흡수 연출 때는 화면이 값을 바꿔 가며 넘긴다 */
+  /** 밝기 0~1. glowLevel(누적 빛)로 계산해서 넘긴다. 처음 그린 뒤 값이 바뀌면 천천히(1.2초) 밝아진다 */
   glow: number;
   /** 1단계일 때 몸 지름 (dp). 단계마다 14%씩 커진다 */
   baseSize?: number;
@@ -46,13 +48,26 @@ export type FireflyProps = {
    * 큰 비행 중에 눌러 반응하지 않을 때는 부르지 않는다
    */
   onTap?: () => void;
-  /** 화면이 띄우는 반응 (S4 답 뒤). id가 바뀔 때마다 한 번 보여 준다 */
-  reaction?: { kind: FireflyReaction; id: number } | null;
+  /**
+   * 화면이 띄우는 반응 (S4 답 뒤). id가 바뀔 때마다 한 번 보여 준다.
+   * absorb: 빛 방울을 흡수한 순간. 크게 반짝였다가 잦아든다 (움직이지는 않는다)
+   */
+  reaction?: { kind: ScreenReaction; id: number } | null;
 };
 
-// 빛 색 #D8F26A와 빛 가운데의 밝은 색 (prototype.html COL, D-011)
-const LIGHT_RGB = '216, 242, 106';
-const CORE_RGB = '246, 255, 214';
+export type ScreenReaction = FireflyReaction | 'absorb';
+
+/**
+ * 반딧불이 칸(box)의 크기와, 칸 위에서 꼬리 빛(배)까지의 거리 (dp).
+ * S4에서 빛 방울이 꼬리로 날아갈 거리를 재는 데 쓴다. 위아래로 떠 있는 움직임(±4)은 빼고 잰다
+ */
+export function fireflyTail(stage: GrowthStage, baseSize = 48): { box: number; tailY: number } {
+  const box = baseSize * stageScale(stage) * 3;
+  const s = (baseSize / UNITS_PER_BASE) * stageScale(stage);
+  // 아래 그림의 tailY(그림판 가운데 - 2s + 8s)를 칸 기준으로
+  return { box, tailY: box / 2 + 6 * s };
+}
+
 const BODY = '#2B3258';
 const ABDOMEN = '#3A4270';
 const EYE = '#EEF1FA';
@@ -68,11 +83,6 @@ const HALO_SCALE = 0.62;
 /** 큰 비행: 화면 위쪽 14% 지점까지 올라가고, 52% 지점(대사 바로 위)까지 내려온다 */
 const FLY_TOP = 0.14;
 const FLY_BOTTOM = 0.52;
-
-function rgba(rgb: string, alpha: number): string {
-  'worklet';
-  return `rgba(${rgb}, ${Math.min(1, Math.max(0, alpha))})`;
-}
 
 /**
  * 반딧불이. design/prototype.html의 drawFirefly를 Skia로 옮겼다.
@@ -106,6 +116,15 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const wiggleP = useSharedValue(0);
   const roomUp = useSharedValue(0);
   const roomDown = useSharedValue(0);
+  const absorbP = useSharedValue(0);
+
+  // 밝기. 처음에는 바로, 그 뒤 바뀌면 천천히 (S4 흡수 뒤 밝아짐). 애니메이션 줄이기면 바로
+  const glowNow = useSharedValue(g);
+  useEffect(() => {
+    glowNow.set(
+      reduceMotion ? g : withTiming(g, { duration: ABSORB_GLOW_MS, easing: Easing.out(Easing.quad) }),
+    );
+  }, [g, glowNow, reduceMotion]);
   // 큰 비행 중에는 터치를 받지 않는다. 날아간 자리에 있는 다른 버튼(배너 [닫기] 등)을 가리지 않게
   const [flying, setFlying] = useState(false);
   useEffect(() => {
@@ -115,8 +134,13 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   }, [flying]);
 
   const play = useCallback(
-    (kind: FireflyReaction) => {
+    (kind: ScreenReaction) => {
       // 진행은 0에서 1로 간다. 1(끝)에서는 움직임이 없으므로 0으로 되돌리지 않는다
+      if (kind === 'absorb') {
+        absorbP.set(0);
+        absorbP.set(withTiming(1, { duration: ABSORB_FLASH_MS, easing: Easing.linear }));
+        return;
+      }
       if (kind === 'wiggle') {
         wiggleP.set(0);
         wiggleP.set(withTiming(1, { duration: WIGGLE_MS, easing: Easing.linear }));
@@ -133,7 +157,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
         setFlying(true);
       });
     },
-    [flyP, wiggleP, roomUp, roomDown, screenH],
+    [flyP, wiggleP, absorbP, roomUp, roomDown, screenH],
   );
 
   const onPress = () => {
@@ -168,7 +192,11 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   });
   // 반응 중 밝기 배율 (1이 평소)
   const flash = useDerivedValue(() =>
-    Math.max(flyMotion(flyP.get(), 0, 0, 0).flash, wiggleMotion(wiggleP.get(), 0).flash),
+    Math.max(
+      flyMotion(flyP.get(), 0, 0, 0).flash,
+      wiggleMotion(wiggleP.get(), 0).flash,
+      absorbFlash(absorbP.get()),
+    ),
   );
 
   // 몸 가운데(가슴)가 그림 칸 가운데보다 조금 위에 오게 (머리·더듬이보다 꼬리가 길다)
@@ -181,20 +209,20 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
     reduceMotion ? 1 : 1 + 0.05 * Math.sin(t.value * 2.3) + 0.03 * Math.sin(t.value * 5.1 + 1),
   );
   const haloR = useDerivedValue(
-    () => s * (24 + 90 * g) * HALO_SCALE * flick.value * (1 + (flash.value - 1) * 0.35),
+    () => s * (24 + 90 * glowNow.get()) * HALO_SCALE * flick.value * (1 + (flash.value - 1) * 0.35),
   );
   const haloColors = useDerivedValue(() => [
-    rgba(LIGHT_RGB, (0.22 + 0.5 * g) * flash.value),
-    rgba(LIGHT_RGB, (0.06 + 0.2 * g) * flash.value),
-    rgba(LIGHT_RGB, 0),
+    rgba(lightRgb, (0.22 + 0.5 * glowNow.get()) * flash.value),
+    rgba(lightRgb, (0.06 + 0.2 * glowNow.get()) * flash.value),
+    rgba(lightRgb, 0),
   ]);
   const flap = useDerivedValue(() => Math.sin(t.value * 10) * 0.22);
 
   const abdomenRx = (7 + stage * 0.6) * s;
   const abdomenRy = (10 + stage * 0.8) * s;
   const lampColors = useDerivedValue(() => {
-    const lamp = Math.min(1, (0.2 + 0.8 * g) * flash.value);
-    return [rgba(CORE_RGB, lamp), rgba(LIGHT_RGB, lamp * 0.95), rgba(LIGHT_RGB, lamp * 0.35)];
+    const lamp = Math.min(1, (0.2 + 0.8 * glowNow.get()) * flash.value);
+    return [rgba(coreRgb, lamp), rgba(lightRgb, lamp * 0.95), rgba(lightRgb, lamp * 0.35)];
   });
 
   const antennae = useMemo(
@@ -329,7 +357,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
                   cx={x + d * 8 * s}
                   cy={y - 26 * s}
                   r={1.5 * s}
-                  color={rgba(LIGHT_RGB, 0.5 + 0.5 * g)}
+                  color={rgba(lightRgb, 0.5 + 0.5 * g)}
                 />
               ))}
 
@@ -399,7 +427,7 @@ function Sparkle({ index, cx, cy, s, t }: SparkleProps) {
   const r = 34 * s;
   const x = useDerivedValue(() => cx + Math.cos(angle.value) * r);
   const y = useDerivedValue(() => cy + Math.sin(angle.value) * r * 0.55);
-  return <Circle cx={x} cy={y} r={1.6 * s} color={rgba(CORE_RGB, 0.85)} />;
+  return <Circle cx={x} cy={y} r={1.6 * s} color={rgba(coreRgb, 0.85)} />;
 }
 
 const styles = StyleSheet.create({
