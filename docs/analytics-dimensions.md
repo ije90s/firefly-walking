@@ -25,16 +25,16 @@
 
 | 등록 | 속성 | 붙는 이벤트 | 뜻 | 들어가는 값 |
 | --- | --- | --- | --- | --- |
-| [ ] | `entry` | `app_open` | 앱을 어떻게 열었는지 | `reminder`(매일 리마인드), `later`(다시 알림), `completion`(완료 알림), `direct`(직접 실행) |
-| [ ] | `elapsed_min` | `walk_stop`, `walk_stop_prompt` | [그만하기]를 누른 때 몇 분째였는지 | 0~9 |
-| [ ] | `line_id` | `walk_stop_prompt` | 확인 창에 어떤 대사가 나왔는지 | `B1`~`B5`(3분 전), `A1`~`A5`(3분 뒤). 대사는 screen-spec.md S3 |
-| [ ] | `choice` | `walk_stop_prompt` | 확인 창에서 고른 버튼 | `continue`([계속 걷기]), `stop`([그만할래요]) |
-| [ ] | `answer` | `post_walk_feedback` | "밖 공기 어땠어요?"에 한 답 | `fresh`(상쾌했어), `meh`(그냥 그랬어), `notOut`(사실 못 나갔어) |
-| [ ] | `light_granted` | `post_walk_feedback` | 그 답으로 빛을 받았는지 | `true` / `false` |
-| [ ] | `enabled` | `reminder_set` | 매일 리마인드를 켰는지 껐는지 | `true` / `false` |
-| [ ] | `time` | `reminder_set` | 리마인드 시각 | `"12:30"` 같은 시각 |
-| [ ] | `granted` | `permission_result` | 알림 권한을 허용했는지 | `true` / `false` |
-| [ ] | `screen` | `firefly_tap` | 반딧불이를 누른 화면 | `home`(홈), `result`(결과) |
+| [x] | `entry` | `app_open` | 앱을 어떻게 열었는지 | `reminder`(매일 리마인드), `later`(다시 알림), `completion`(완료 알림), `direct`(직접 실행) |
+| [x] | `elapsed_min` | `walk_stop`, `walk_stop_prompt` | [그만하기]를 누른 때 몇 분째였는지 | 0~9 |
+| [x] | `line_id` | `walk_stop_prompt` | 확인 창에 어떤 대사가 나왔는지 | `B1`~`B5`(3분 전), `A1`~`A5`(3분 뒤). 대사는 screen-spec.md S3 |
+| [x] | `choice` | `walk_stop_prompt` | 확인 창에서 고른 버튼 | `continue`([계속 걷기]), `stop`([그만할래요]) |
+| [x] | `answer` | `post_walk_feedback` | "밖 공기 어땠어요?"에 한 답 | `fresh`(상쾌했어), `meh`(그냥 그랬어), `notOut`(사실 못 나갔어) |
+| [x] | `light_granted` | `post_walk_feedback` | 그 답으로 빛을 받았는지 | `true` / `false` |
+| [x] | `enabled` | `reminder_set` | 매일 리마인드를 켰는지 껐는지 | `true` / `false` |
+| [x] | `time` | `reminder_set` | 리마인드 시각 | `"12:30"` 같은 시각 |
+| [x] | `granted` | `permission_result` | 알림 권한을 허용했는지 | `true` / `false` |
+| [x] | `screen` | `firefly_tap` | 반딧불이를 누른 화면 | `home`(홈), `result`(결과) |
 
 ## 이 속성으로 볼 수 있는 것
 
