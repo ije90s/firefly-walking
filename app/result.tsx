@@ -216,12 +216,18 @@ export default function ResultScreen() {
           onTap={absorbing ? undefined : () => logEvent('firefly_tap', { screen: 'result' })}
           reaction={reaction ? { kind: reaction, id: 1 } : null}
         />
-        <Animated.View style={[styles.drop, dropStyle, !showDrop && styles.hidden]}>
-          <LightDrop
-            progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}
-            size={DROP_SIZE}
-          />
-        </Animated.View>
+        {/* 방울은 누를 일이 없다. 투명해진 뒤에도 반딧불이 꼬리 쪽 터치를 가로채지 않게 */}
+        {showDrop ? (
+          <Animated.View style={[styles.drop, dropStyle]} pointerEvents="none">
+            <LightDrop
+              progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}
+              size={DROP_SIZE}
+            />
+          </Animated.View>
+        ) : (
+          // 방울이 없어도 같은 자리를 비워 둔다 (반딧불이 위치가 바뀌지 않게)
+          <View style={[styles.drop, styles.dropSpace]} pointerEvents="none" />
+        )}
       </View>
 
       <View style={styles.spacer} />
@@ -277,8 +283,9 @@ const styles = StyleSheet.create({
   drop: {
     marginTop: DROP_OFFSET,
   },
-  hidden: {
-    opacity: 0,
+  dropSpace: {
+    width: DROP_SIZE * 0.72,
+    height: DROP_SIZE,
   },
   spacer: {
     flex: 1,
