@@ -68,7 +68,7 @@ export default function WalkScreen() {
     ? Math.floor(elapsedMinutesExact(walk.startedAt, prompt ? prompt.pausedAt : now))
     : null;
 
-  // 걸은 분이 늘면 빛 방울을 반짝인다. 처음 그릴 때(앱을 껐다 켰을 때 포함)는 반짝이지 않는다. 백그라운드에서 돌아와 분이 건너뛰면 한 번 반짝인다
+  // 걸은 분이 늘면 빛 방울을 반짝인다. 처음 그릴 때(앱을 껐다 켰을 때 포함)는 반짝이지 않는다. 백그라운드에서 돌아와 분이 건너뛰면 한 번 반짝인다 (D-038)
   const [pulse, setPulse] = useState<{ kind: DropPulse; id: number } | null>(null);
   const lastMinute = useRef<number | null>(null);
   useEffect(() => {
