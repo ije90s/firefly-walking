@@ -9,6 +9,7 @@ import { LightDrop } from '../src/components/LightDrop';
 import { Sheet } from '../src/components/Sheet';
 import { cancelNotification } from '../src/notifications/notifications';
 import { toDateKey } from '../src/rules/date';
+import { type DropPulse, minutePulse } from '../src/rules/lightDrop';
 import { pickStopLine, type StopLine, type StopLineId } from '../src/rules/stopLine';
 import {
   elapsedMinutesExact,
@@ -34,7 +35,7 @@ let lastStopLineId: StopLineId | null = null;
 type StopPrompt = { line: StopLine; pausedAt: number };
 
 // S3 산책 중. 반딧불이는 그리지 않고 빛 방울만 크게 보여 준다 (D-014).
-// 아직 없는 것: 1분마다 반짝임과 3분 빛 고리 (반딧불이 그림과 함께)
+// 걸은 분이 늘 때마다 방울이 반짝이고, 3분(방울이 맺히는 때)에는 큰 빛 고리가 퍼진다.
 export default function WalkScreen() {
   const [walk, setWalk] = useState<ActiveWalk | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -61,6 +62,23 @@ export default function WalkScreen() {
       active = false;
     };
   }, []);
+
+  // 지금 보여 주는 걸은 분 (정수). 확인 창이 떠 있으면 [그만하기]를 누른 때에 멈춘다
+  const shownMinute = walk
+    ? Math.floor(elapsedMinutesExact(walk.startedAt, prompt ? prompt.pausedAt : now))
+    : null;
+
+  // 걸은 분이 늘면 빛 방울을 반짝인다. 처음 그릴 때(앱을 껐다 켰을 때 포함)는 반짝이지 않는다. 백그라운드에서 돌아와 분이 건너뛰면 한 번 반짝인다 (D-038)
+  const [pulse, setPulse] = useState<{ kind: DropPulse; id: number } | null>(null);
+  const lastMinute = useRef<number | null>(null);
+  useEffect(() => {
+    if (shownMinute === null) return;
+    const previous = lastMinute.current;
+    lastMinute.current = shownMinute;
+    if (previous === null) return;
+    const kind = minutePulse(previous, shownMinute);
+    if (kind) setPulse((p) => ({ kind, id: (p?.id ?? 0) + 1 }));
+  }, [shownMinute]);
 
   // 시계. 1초씩 빼지 않고 지금 시각만 바꾼다
   useEffect(() => {
@@ -196,7 +214,7 @@ export default function WalkScreen() {
       </Text>
 
       <View style={styles.stage}>
-        <LightDrop progress={walkProgress(walk.startedAt, shownAt)} size={200} />
+        <LightDrop progress={walkProgress(walk.startedAt, shownAt)} size={180} pulse={pulse} />
         <View
           style={styles.dots}
           accessible
