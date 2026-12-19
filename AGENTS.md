@@ -11,6 +11,7 @@
 | docs/user-flow.md | 사용자 플로우 |
 | docs/screen-spec.md | 화면별 명세 (초안) |
 | docs/decisions.md | 결정 기록 D-001~ |
+| docs/analytics-dimensions.md | Firebase 맞춤 측정기준 10개의 뜻과 등록 방법 |
 | docs/rn-basics.md | React Native 코드 검토 점검 목록 |
 | docs/code-review.md | 코드 검토 순서와 보고 형식 (rn-reviewer가 따름) |
 | design/prototype.html | 화면 흐름과 반딧불이 그림의 기준 |
