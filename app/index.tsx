@@ -133,6 +133,11 @@ export default function HomeScreen() {
   // 늦게 끝난 옛 읽기가 새 결과를 덮지 않도록 가장 나중에 시작한 읽기만 화면에 반영한다
   const loadSeq = useRef(0);
 
+  // 산책 화면으로 넘어가는 중인지. S2에서 권한 팝업이 닫히면 앱이 앞으로 돌아온 것으로 보여 홈이 다시 읽는데,
+  // 그때 거부 배너를 "보여 줌"으로 저장하면 곧바로 산책 화면으로 넘어가 배너를 한 번도 못 본다.
+  // 넘어가는 동안에는 홈을 다시 읽지 않고, 배너는 산책을 마치고 돌아온 홈에서 보여 준다
+  const leaving = useRef(false);
+
   // 홈에 들어올 때마다, 그리고 앱이 백그라운드에서 돌아올 때마다 다시 읽는다.
   // S4·S5에서 빛을 받고 돌아오면 새 빛이 보이고, 날짜가 바뀌었으면 "오늘" 대사도 바뀐다.
   useFocusEffect(
@@ -142,7 +147,8 @@ export default function HomeScreen() {
 
       const load = async () => {
         const seq = ++loadSeq.current;
-        const current = () => active && seq === loadSeq.current;
+        const current = () => active && seq === loadSeq.current && !leaving.current;
+        if (!current()) return;
         try {
           const [data, status] = await Promise.all([
             loadAppData(),
@@ -266,6 +272,11 @@ export default function HomeScreen() {
     } catch {
       await cancelNotification(completionId);
       busy.current = false;
+      // 홈에 남으므로 다시 읽어 권한에 맞는 진입점·배너를 보여 준다
+      if (leaving.current) {
+        leaving.current = false;
+        reload.current();
+      }
       toast(TROUBLE_TEXT);
       return;
     }
@@ -298,6 +309,7 @@ export default function HomeScreen() {
     busy.current = true;
     // 시스템 팝업이 시트 위에 겹치지 않도록 먼저 닫는다
     closeSheet();
+    leaving.current = true;
     await requestNotificationPermission().catch(() => false);
     await startWalk();
   };
