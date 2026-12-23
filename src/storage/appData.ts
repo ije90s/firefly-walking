@@ -51,6 +51,8 @@ export type SeenFlags = {
   reminderTip: boolean;
   /** 알림 권한 거부 배너 */
   permissionBanner: boolean;
+  /** S5 "알람 및 리마인더" 안내 (D-039). 이 항목이 없던 데이터는 false로 읽는다 */
+  exactAlarm: boolean;
 };
 
 export type AppData = {
@@ -81,7 +83,13 @@ export function createDefaultAppData(): AppData {
     reminder: { enabled: false, hour: 12, minute: 30, notificationId: null },
     laterNotificationId: null,
     notificationAsked: false,
-    seen: { intro: false, startSheet: false, reminderTip: false, permissionBanner: false },
+    seen: {
+      intro: false,
+      startSheet: false,
+      reminderTip: false,
+      permissionBanner: false,
+      exactAlarm: false,
+    },
   };
 }
 
@@ -176,6 +184,7 @@ export function parseAppData(raw: string | null): AppData {
       startSheet: booleanOr(seen.startSheet, false),
       reminderTip: booleanOr(seen.reminderTip, false),
       permissionBanner: booleanOr(seen.permissionBanner, false),
+      exactAlarm: booleanOr(seen.exactAlarm, false),
     },
   };
 }

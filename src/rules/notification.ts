@@ -83,6 +83,23 @@ export function shouldShowStartSheet(status: NotificationStatus): boolean {
 export const START_SHEET_LINE = '10분 되면 알려주고, 매일 점심에도 불러줄게요';
 export const START_SHEET_SUB = '산책하는 동안 화면을 꺼도 돼요.';
 
+/** 정확한 시각 알림 권한("알람 및 리마인더")을 지금 물을지 (D-039) */
+export type ExactAlarmSituation = {
+  /** 알림 권한이 켜져 있는지. 꺼져 있으면 알림이 오지 않으니 묻지 않는다 */
+  notificationGranted: boolean;
+  /** 이미 정확한 시각으로 예약할 수 있는지 (Android 13 이하는 늘 true) */
+  exactGranted: boolean;
+  /** 이미 물어본 적 있는지. 한 번만 묻는다 (D-002 재촉 없음) */
+  asked: boolean;
+};
+
+/** S5(첫 10분 완료 뒤)에서 "알람 및 리마인더"를 켜 달라고 물을지 (D-039) */
+export function shouldAskExactAlarm(s: ExactAlarmSituation): boolean {
+  return s.notificationGranted && !s.exactGranted && !s.asked;
+}
+
+export const EXACT_ALARM_LINE = "딱 10분에 알려주려면 설정에서 '알람 및 리마인더'를 켜 줘요";
+
 /** 10분 완료 알림 시각 (밀리초). 시작 시각 기준이라 예약이 조금 늦어도 10분에 맞는다 */
 export function completionTime(startedAt: number): number {
   return startedAt + WALK_GOAL_MINUTES * MINUTE_MS;
