@@ -7,6 +7,8 @@ import { isDateKey } from '../rules/date';
  * 저장 모양을 바꾸면 올린다. 이때 옛 버전 데이터를 읽는 방법을 parseAppData에 반드시 추가하고
  * 옛 버전을 읽는 테스트도 붙인다. 빠뜨리면 모르는 버전으로 보고 처음 값을 돌려주므로
  * 다음 저장 때 누적 빛이 0으로 덮어써진다.
+ * 없으면 처음 값으로 읽어도 되는 항목을 더할 때(예: seen.exactAlarm)는 올리지 않는다.
+ * 기존 항목의 뜻이나 모양을 바꿀 때 올린다.
  */
 export const APP_DATA_VERSION = 2;
 

@@ -26,6 +26,7 @@ const CHANNEL_ID = 'firefly';
  * 앱이 켜질 때 한 번 부른다.
  * - 앱을 보고 있을 때 온 알림도 위쪽에 띄운다 (기본은 앱이 앞에 있으면 띄우지 않음)
  * - 알림 채널을 만든다. Android 13 이상은 채널이 하나도 없으면 권한 팝업이 뜨지 않는다
+ * - 매일 리마인드가 켜져 있으면 다시 예약한다 (restoreDailyReminder)
  */
 export function setupNotifications(): void {
   Notifications.setNotificationHandler({
@@ -38,6 +39,18 @@ export function setupNotifications(): void {
     }),
   });
   ensureChannel().catch(() => {});
+  restoreDailyReminder().catch(() => {});
+}
+
+/**
+ * 저장에는 켜져 있는데 예약이 사라진 매일 리마인드를 되살린다.
+ * 사용자가 휴대폰 설정에서 "알람 및 리마인더"(D-039)를 끄면 Android가 앱을 멈추고 정확한 시각 예약을 모두 지운다.
+ * expo-notifications는 기기를 다시 켤 때만 예약을 되살리므로, 앱이 켜질 때마다 같은 고정 ID로 다시 예약한다.
+ * 같은 ID라 두 번 오지 않는다. 사용자가 바꾼 것이 아니라 reminder_set 이벤트는 보내지 않는다.
+ */
+async function restoreDailyReminder(): Promise<void> {
+  const { reminder } = await loadAppData();
+  if (reminder.enabled) await scheduleDailyReminder(reminder.hour, reminder.minute);
 }
 
 function ensureChannel(): Promise<unknown> {
