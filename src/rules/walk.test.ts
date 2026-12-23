@@ -10,7 +10,6 @@ import {
 } from './walk';
 
 const START = new Date(2026, 11, 10, 12, 30).getTime();
-// 1분의 길이는 MINUTE_MS를 따른다. 테스트는 개발 모드(1초 = 1분)에서 돌지만 규칙은 같다
 const at = (min: number, sec = 0) => START + (min + sec / 60) * MINUTE_MS;
 
 describe('walkedMinutes', () => {
