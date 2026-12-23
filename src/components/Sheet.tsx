@@ -19,13 +19,15 @@ export type SheetProps = {
    * ([그만하기] 확인, D-029)
    */
   onDismiss?: () => void;
+  /** 시트가 화면에 다 올라왔을 때. "한 번만 보여 주기"를 실제로 보인 뒤 저장할 때 쓴다 */
+  onShow?: () => void;
 };
 
 /**
  * 아래에서 올라오는 반딧불이 시트 (D-022).
  * [그만하기] 확인, S2 산책 시작 안내, [나중에]와 알림 시간의 권한 안내가 같은 모양을 쓴다.
  */
-export function Sheet({ visible, line, sub, primary, secondary, onDismiss }: SheetProps) {
+export function Sheet({ visible, line, sub, primary, secondary, onDismiss, onShow }: SheetProps) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -38,6 +40,7 @@ export function Sheet({ visible, line, sub, primary, secondary, onDismiss }: She
       navigationBarTranslucent
       // Android 뒤로 가기. onDismiss가 없으면 아무것도 하지 않는다
       onRequestClose={() => onDismiss?.()}
+      onShow={onShow}
     >
       <View style={styles.root}>
         {onDismiss ? (

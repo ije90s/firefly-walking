@@ -35,14 +35,7 @@ export default function DoneScreen() {
     let active = true;
     const timer = setTimeout(async () => {
       const situation = await readExactAlarmSituation();
-      if (!active || !situation || !shouldAskExactAlarm(situation)) return;
-      // 띄우기 전에 저장한다. 저장에 실패하면 다음에 또 묻게 되므로 띄우지 않는다
-      try {
-        await markExactAlarmAsked();
-      } catch {
-        return;
-      }
-      if (active) setExactAlarmSheet(true);
+      if (active && situation && shouldAskExactAlarm(situation)) setExactAlarmSheet(true);
     }, EXACT_ALARM_SHEET_DELAY_MS);
     return () => {
       active = false;
@@ -50,6 +43,10 @@ export default function DoneScreen() {
     };
   }, []);
 
+  // 시트가 실제로 보인 뒤에 "물어봤음"을 저장한다. 그 전에 S5를 떠나면 다음 S5에서 다시 묻는다
+  const onExactAlarmShown = () => {
+    markExactAlarmAsked().catch(() => {});
+  };
   const closeExactAlarmSheet = () => setExactAlarmSheet(false);
   const onExactAlarmOk = () => {
     setExactAlarmSheet(false);
@@ -113,6 +110,7 @@ export default function DoneScreen() {
         primary={{ label: '켜러 가기', onPress: onExactAlarmOk }}
         secondary={{ label: '괜찮아요', onPress: closeExactAlarmSheet }}
         onDismiss={closeExactAlarmSheet}
+        onShow={onExactAlarmShown}
       />
     </SafeAreaView>
   );
