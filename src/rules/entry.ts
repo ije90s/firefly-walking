@@ -41,7 +41,7 @@ export type OpenSituation = {
  * - 산책 중에는 그 밖의 경우를 세지 않는다. 화면을 끄고 걷다 다시 켜는 것은 시작할 기회가 아니다
  * - 새로 켰으면 센다
  * - 백그라운드에서 돌아왔으면 30초 넘게 나가 있었을 때만 센다
- * 백그라운드 시간은 리마인드 시각처럼 시계 시간이라 1초 = 1분 개발용 시간(MINUTE_MS)을 쓰지 않는다.
+ * 백그라운드 시간은 시계 시간(밀리초)으로 잰다.
  */
 export function shouldLogAppOpen(situation: OpenSituation): boolean {
   if (situation.fromNotification) return true;

@@ -1,8 +1,8 @@
 // 사용 이벤트 기록 (PRD §6). 화면은 이 파일의 logEvent만 부른다.
 // 이벤트 이름과 속성은 아래 AnalyticsEvents에 모아 두고, 이름이나 속성을 틀리면 타입 검사에서 걸린다.
 //
-// 배포용 빌드에서만 Firebase Analytics로 보낸다. development build는 1초 = 1분이라 경과 분이 틀리므로
-// 보내지 않고 Metro 터미널에 찍기만 한다.
+// 배포용 빌드에서만 Firebase Analytics로 보낸다. development build는 개발 중 시험 기록이 실제 사용 데이터에
+// 섞이지 않도록 보내지 않고 Metro 터미널에 찍기만 한다.
 // Firebase 자동 이벤트(first_open 등)도 개발 빌드에서는 보내지 않는다. 앱이 켜질 때 initAnalytics()에서 켜고 끈다.
 
 import {

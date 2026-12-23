@@ -1,5 +1,4 @@
 // 산책 시간 규칙. 시간은 시작 시각과 지금 시각의 차이로 계산한다 (D-004).
-// 개발 중에는 1초 = 1분이다 (time.ts의 FAST_TIME).
 
 import { MINUTE_MS } from './time';
 
@@ -47,7 +46,6 @@ export function walkProgress(startedAt: number, now: number): number {
 /**
  * S3 남은 시간 "mm:ss". 10:00부터 줄어 00:00에서 멈춘다.
  * 남은 초를 올림하므로 시작 직후는 10:00, 끝나기 직전은 00:01이다.
- * 개발 중(1초 = 1분)에도 같은 비율로 줄어든다.
  */
 export function remainingClock(startedAt: number, now: number): string {
   const left = Math.max(0, WALK_GOAL_MINUTES - elapsedMinutesExact(startedAt, now));
