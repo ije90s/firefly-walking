@@ -5,19 +5,54 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
+import { Sheet } from '../src/components/Sheet';
+import {
+  markExactAlarmAsked,
+  readExactAlarmSituation,
+  requestExactAlarm,
+} from '../src/notifications/notifications';
 import { glowLevel, growthStage, stageProgress } from '../src/rules/growth';
 import { lightCount } from '../src/rules/light';
+import { EXACT_ALARM_LINE, shouldAskExactAlarm } from '../src/rules/notification';
 import { doneNextStageText } from '../src/rules/result';
 import { loadAppData } from '../src/storage/storage';
 import { colors } from '../src/theme';
 
 const goHome = () => router.replace('/');
 
+/** 모은 빛을 먼저 본 뒤에 "알람 및 리마인더" 시트를 올린다 (밀리초) */
+const EXACT_ALARM_SHEET_DELAY_MS = 1500;
+
 // S5 완료 후. 10분을 채우고 빛을 받았을 때만 온다 (S4 [계속]).
 // 누적 빛, 다음 단계까지 진행 막대, "다음 모습까지 빛 N개" (D-028)
+// 처음 한 번은 완료 알림을 딱 10분에 보내도록 "알람 및 리마인더"를 켜 달라고 묻는다 (D-039)
 export default function DoneScreen() {
   // 읽기 전이나 읽기에 실패하면 null. 그때는 [홈으로]만 보여 준다
   const [lights, setLights] = useState<number | null>(null);
+  const [exactAlarmSheet, setExactAlarmSheet] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      const situation = await readExactAlarmSituation();
+      if (active && situation && shouldAskExactAlarm(situation)) setExactAlarmSheet(true);
+    }, EXACT_ALARM_SHEET_DELAY_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  // 시트가 실제로 보인 뒤에 "물어봤음"을 저장한다. 그 전에 S5를 떠나면 다음 S5에서 다시 묻는다
+  const onExactAlarmShown = () => {
+    markExactAlarmAsked().catch(() => {});
+  };
+  const closeExactAlarmSheet = () => setExactAlarmSheet(false);
+  const onExactAlarmOk = () => {
+    setExactAlarmSheet(false);
+    // 휴대폰 설정으로 갔다가 돌아온다. 켜든 안 켜든 이 화면은 그대로다
+    requestExactAlarm().catch(() => {});
+  };
 
   useEffect(() => {
     let active = true;
@@ -68,6 +103,15 @@ export default function DoneScreen() {
 
       <View style={styles.spacer} />
       <Button label="홈으로" variant="quiet" onPress={goHome} />
+
+      <Sheet
+        visible={exactAlarmSheet}
+        line={EXACT_ALARM_LINE}
+        primary={{ label: '켜러 가기', onPress: onExactAlarmOk }}
+        secondary={{ label: '괜찮아요', onPress: closeExactAlarmSheet }}
+        onDismiss={closeExactAlarmSheet}
+        onShow={onExactAlarmShown}
+      />
     </SafeAreaView>
   );
 }

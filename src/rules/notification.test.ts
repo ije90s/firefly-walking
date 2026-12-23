@@ -5,6 +5,7 @@ import {
   laterTime,
   needsNotificationIntro,
   permissionState,
+  shouldAskExactAlarm,
   shouldShowStartSheet,
 } from './notification';
 import { MINUTE_MS } from './time';
@@ -90,5 +91,25 @@ describe('알림 시각', () => {
 
   it('다시 알림은 지금 + 30분', () => {
     expect(laterTime(5_000)).toBe(5_000 + 30 * MINUTE_MS);
+  });
+});
+
+describe('shouldAskExactAlarm (D-039)', () => {
+  const base = { notificationGranted: true, exactGranted: false, asked: false };
+
+  it('알림 권한이 있고, 정확한 시각이 꺼져 있고, 처음이면 묻는다', () => {
+    expect(shouldAskExactAlarm(base)).toBe(true);
+  });
+
+  it('알림 권한이 없으면 묻지 않는다', () => {
+    expect(shouldAskExactAlarm({ ...base, notificationGranted: false })).toBe(false);
+  });
+
+  it('이미 켜져 있으면 묻지 않는다', () => {
+    expect(shouldAskExactAlarm({ ...base, exactGranted: true })).toBe(false);
+  });
+
+  it('한 번 물었으면 다시 묻지 않는다', () => {
+    expect(shouldAskExactAlarm({ ...base, asked: true })).toBe(false);
   });
 });

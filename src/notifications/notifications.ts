@@ -9,6 +9,7 @@ import { AndroidImportance } from 'expo-notifications';
 import { logEvent } from '../analytics/analytics';
 import {
   completionTime,
+  type ExactAlarmSituation,
   laterTime,
   NOTIFICATION_TEXT,
   type NotificationKind,
@@ -25,6 +26,7 @@ const CHANNEL_ID = 'firefly';
  * 앱이 켜질 때 한 번 부른다.
  * - 앱을 보고 있을 때 온 알림도 위쪽에 띄운다 (기본은 앱이 앞에 있으면 띄우지 않음)
  * - 알림 채널을 만든다. Android 13 이상은 채널이 하나도 없으면 권한 팝업이 뜨지 않는다
+ * - 매일 리마인드가 켜져 있으면 다시 예약한다 (restoreDailyReminder)
  */
 export function setupNotifications(): void {
   Notifications.setNotificationHandler({
@@ -37,6 +39,18 @@ export function setupNotifications(): void {
     }),
   });
   ensureChannel().catch(() => {});
+  restoreDailyReminder().catch(() => {});
+}
+
+/**
+ * 저장에는 켜져 있는데 예약이 사라진 매일 리마인드를 되살린다.
+ * 사용자가 휴대폰 설정에서 "알람 및 리마인더"(D-039)를 끄면 Android가 앱을 멈추고 정확한 시각 예약을 모두 지운다.
+ * expo-notifications는 기기를 다시 켤 때만 예약을 되살리므로, 앱이 켜질 때마다 같은 고정 ID로 다시 예약한다.
+ * 같은 ID라 두 번 오지 않는다. 사용자가 바꾼 것이 아니라 reminder_set 이벤트는 보내지 않는다.
+ */
+async function restoreDailyReminder(): Promise<void> {
+  const { reminder } = await loadAppData();
+  if (reminder.enabled) await scheduleDailyReminder(reminder.hour, reminder.minute);
 }
 
 function ensureChannel(): Promise<unknown> {
@@ -90,9 +104,51 @@ function scheduleOnce(kind: NotificationKind, at: number, identifier?: string): 
   return Notifications.scheduleNotificationAsync({
     identifier,
     content: { ...NOTIFICATION_TEXT[kind], data: { kind } },
-    // 정확한 시각 예약(SCHEDULE_EXACT_ALARM)은 쓰지 않는다. 몇 분 늦을 수 있다 (PRD §7)
+    // "알람 및 리마인더"가 켜져 있으면 정확한 시각, 꺼져 있으면 대략 그 시각으로 예약된다 (D-039, PRD §8).
+    // 꺼져 있으면 화면이 꺼진 동안 크게 늦을 수 있다
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_ID },
   });
+}
+
+/**
+ * S5에서 "알람 및 리마인더"를 물을지 (D-039). 읽기에 실패하면 묻지 않는다.
+ * 이 권한이 켜져 있으면 expo-notifications가 알아서 정확한 시각으로 예약한다.
+ */
+export async function readExactAlarmSituation(): Promise<ExactAlarmSituation | null> {
+  try {
+    const [notification, exact, data] = await Promise.all([
+      Notifications.getPermissionsAsync(),
+      Notifications.getExactAlarmPermissionsAsync(),
+      loadAppData(),
+    ]);
+    return {
+      notificationGranted: notification.granted,
+      exactGranted: exact.granted,
+      asked: data.seen.exactAlarm,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** S5 "알람 및 리마인더" 안내를 보여 줬다고 저장한다. 띄우기 전에 저장해 다시 조르지 않는다 (D-039) */
+export async function markExactAlarmAsked(): Promise<void> {
+  await updateAppData((data) => ({ ...data, seen: { ...data.seen, exactAlarm: true } }));
+}
+
+/**
+ * 휴대폰 설정의 "알람 및 리마인더" 화면을 열고, 돌아오면 켜졌는지 돌려준다 (D-039).
+ * 켜졌으면 매일 리마인드를 다시 예약한다. 이미 예약된 알림은 켜기 전 방식(대략 그 시각)으로 남기 때문이다.
+ * 사용자가 설정을 바꾸지 않은 것이라 reminder_set 이벤트는 보내지 않는다.
+ */
+export async function requestExactAlarm(): Promise<boolean> {
+  const { granted } = await Notifications.requestExactAlarmPermissionsAsync();
+  if (!granted) return false;
+  const { reminder } = await loadAppData();
+  if (reminder.enabled) {
+    await scheduleDailyReminder(reminder.hour, reminder.minute).catch(() => {});
+  }
+  return true;
 }
 
 /** 예약한 알림을 취소한다. ID가 없거나 이미 지나간 알림이어도 괜찮다 */
@@ -145,7 +201,17 @@ export async function turnOnDailyReminder(): Promise<void> {
  * 같은 고정 ID로 예약하므로 이전 시각의 예약은 바뀐다.
  */
 export async function setDailyReminder(hour: number, minute: number): Promise<void> {
-  await Notifications.scheduleNotificationAsync({
+  await scheduleDailyReminder(hour, minute);
+  await updateAppData((data) => ({
+    ...data,
+    reminder: { enabled: true, hour, minute, notificationId: REMINDER_ID },
+  }));
+  logEvent('reminder_set', { enabled: true, time: formatTime(hour, minute) });
+}
+
+/** 매일 리마인드를 고정 ID로 예약한다. 같은 ID라 이전 예약은 바뀐다 */
+function scheduleDailyReminder(hour: number, minute: number): Promise<string> {
+  return Notifications.scheduleNotificationAsync({
     identifier: REMINDER_ID,
     content: { ...NOTIFICATION_TEXT.reminder, data: { kind: 'reminder' satisfies NotificationKind } },
     trigger: {
@@ -155,11 +221,6 @@ export async function setDailyReminder(hour: number, minute: number): Promise<vo
       channelId: CHANNEL_ID,
     },
   });
-  await updateAppData((data) => ({
-    ...data,
-    reminder: { enabled: true, hour, minute, notificationId: REMINDER_ID },
-  }));
-  logEvent('reminder_set', { enabled: true, time: formatTime(hour, minute) });
 }
 
 /** 매일 리마인드를 끈다 (D-020). 시각은 남겨 두어 다시 켤 때 쓴다 */

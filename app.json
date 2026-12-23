@@ -17,6 +17,9 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.ije90s.banjjak",
       "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "blockedPermissions": [
         "com.google.android.gms.permission.AD_ID",
         "android.permission.ACCESS_ADSERVICES_AD_ID",
