@@ -84,6 +84,8 @@ describe('shouldShowStartSheet (D-032)', () => {
 describe('알림 시각', () => {
   it('완료 알림은 시작 시각 + 10분', () => {
     expect(completionTime(1_000_000)).toBe(1_000_000 + 10 * MINUTE_MS);
+    // 1분이 실제 60초인지 숫자로 직접 확인 (MINUTE_MS를 곱한 기대값은 MINUTE_MS가 바뀌어도 통과함)
+    expect(completionTime(0)).toBe(10 * 60 * 1000);
   });
 
   it('다시 알림은 지금 + 30분', () => {
