@@ -42,21 +42,23 @@ export function resultText(
 
 /**
  * "밖 공기 어땠어요?"에 답한 뒤. 실패 표현은 쓰지 않는다 (D-002)
+ * @param line lines.ts의 ANSWER_LINES에서 고른 대사 (D-040)
  * @param isToday 산책을 시작한 날이 오늘인지
  */
 export function answerText(
   answer: FeedbackAnswer,
   lightGranted: boolean,
   isToday: boolean,
+  line: string,
 ): ResultText {
   if (answer === 'notOut') {
     return {
-      line: '알려줘서 고마워요.',
+      line,
       sub: '빛 방울은 밖에 나간 날 맺혀요. 다음엔 같이 나가봐요.',
     };
   }
   return {
-    line: answer === 'fresh' ? '상쾌했다니 다행이에요!' : '나와준 것만으로도 좋아요.',
+    line,
     sub: lightGranted
       ? `${dayWord(isToday)}의 빛을 모았어요. 반딧불이가 조금 더 밝아졌어요.`
       : '반딧불이가 신났어요.',

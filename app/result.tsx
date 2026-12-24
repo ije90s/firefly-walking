@@ -23,6 +23,7 @@ import {
   absorbFlight,
   DROP_FADE_MS,
 } from '../src/rules/lightDrop';
+import { ANSWER_LINES, pickLine } from '../src/rules/lines';
 import {
   addLightDate,
   type FeedbackAnswer,
@@ -51,7 +52,7 @@ type WalkResult = {
 };
 
 /** 답한 뒤 */
-type Answered = { answer: FeedbackAnswer; granted: boolean; lights: number };
+type Answered = { answer: FeedbackAnswer; granted: boolean; lights: number; line: string };
 
 type Params = { minutes?: string; completed?: string; startDate?: string; startedAt?: string };
 
@@ -108,11 +109,14 @@ export default function ResultScreen() {
     saving.current = true;
 
     let granted = false;
+    let line = ANSWER_LINES[answer][0];
     updateAppData((data) => {
       // 저장된 최신 빛 기록으로 다시 판단한다
       granted = shouldGrantLight(result.minutes, answer, data.lightDates, result.startDate);
+      line = pickLine(ANSWER_LINES[answer], data.lastLines.answer);
       return {
         ...data,
+        lastLines: { ...data.lastLines, answer: line.id },
         lightDates: granted ? addLightDate(data.lightDates, result.startDate) : data.lightDates,
         pendingFeedback: null,
         // S3의 종료 저장이 실패했으면 이 산책이 아직 진행 중으로 남아 있다. 여기서 함께 지운다
@@ -124,7 +128,7 @@ export default function ResultScreen() {
     })
       .then((data) => {
         logEvent('post_walk_feedback', { answer, light_granted: granted });
-        setAnswered({ answer, granted, lights: lightCount(data.lightDates) });
+        setAnswered({ answer, granted, lights: lightCount(data.lightDates), line: line.text });
       })
       .catch(() => {
         saving.current = false;
@@ -193,7 +197,7 @@ export default function ResultScreen() {
   }
 
   const text = answered
-    ? answerText(answered.answer, answered.granted, result.isToday)
+    ? answerText(answered.answer, answered.granted, result.isToday, answered.line)
     : resultText(result.kind, result.minutes, result.completed, result.isToday);
   // 흡수 연출 중에는 방울이 꼬리에 닿을 때까지 받기 전 빛으로 보여 준다
   const lights = answered && (!absorbs || arrived) ? answered.lights : result.lights;

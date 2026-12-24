@@ -7,11 +7,13 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 
 import { logEvent } from '../analytics/analytics';
+import { LATER_LINES, pickLine, REMINDER_LINES } from '../rules/lines';
 import {
+  COMPLETION_BODY,
   completionTime,
   type ExactAlarmSituation,
   laterTime,
-  NOTIFICATION_TEXT,
+  NOTIFICATION_TITLE,
   type NotificationKind,
   type NotificationStatus,
   permissionState,
@@ -97,13 +99,24 @@ export async function requestNotificationPermission(): Promise<boolean> {
  * 완료 알림은 산책마다 다르게 예약해 저장한 ID로 취소한다 (산책 기록과 함께 저장).
  */
 const LATER_ID = 'later';
+
+/**
+ * 매일 리마인드는 요일마다 문구가 달라 7개를 예약한다 (D-040). ID는 뒤에 요일을 붙인다 (1 = 일요일).
+ * 요일 없는 ID는 D-040 전에 쓰던 매일 반복 알림이다. 두 번 오지 않도록 요일별로 예약한 뒤 지운다.
+ */
 const REMINDER_ID = 'daily-reminder';
+const reminderId = (weekday: number) => `${REMINDER_ID}-${weekday}`;
 
 /** 정해진 시각에 한 번 보내는 알림을 예약하고 ID를 돌려준다 */
-function scheduleOnce(kind: NotificationKind, at: number, identifier?: string): Promise<string> {
+function scheduleOnce(
+  kind: NotificationKind,
+  body: string,
+  at: number,
+  identifier?: string,
+): Promise<string> {
   return Notifications.scheduleNotificationAsync({
     identifier,
-    content: { ...NOTIFICATION_TEXT[kind], data: { kind } },
+    content: { title: NOTIFICATION_TITLE, body, data: { kind } },
     // "알람 및 리마인더"가 켜져 있으면 정확한 시각, 꺼져 있으면 대략 그 시각으로 예약된다 (D-039, PRD §8).
     // 꺼져 있으면 화면이 꺼진 동안 크게 늦을 수 있다
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_ID },
@@ -160,7 +173,7 @@ export async function cancelNotification(id: string | null): Promise<void> {
 /** 10분 완료 알림을 예약한다 (D-016). 권한이 없으면 예약하지 않고 null */
 export async function scheduleCompletion(startedAt: number): Promise<string | null> {
   if ((await getNotificationStatus()).permission !== 'granted') return null;
-  return scheduleOnce('completion', completionTime(startedAt));
+  return scheduleOnce('completion', COMPLETION_BODY, completionTime(startedAt));
 }
 
 /**
@@ -168,11 +181,18 @@ export async function scheduleCompletion(startedAt: number): Promise<string | nu
  * 권한이 있을 때만 부른다. 그 사이 산책이 시작됐으면 바로 취소한다 (D-017).
  */
 export async function scheduleLater(): Promise<void> {
-  await scheduleOnce('later', laterTime(Date.now()), LATER_ID);
+  const at = laterTime(Date.now());
+  const lastId = await loadAppData().then((data) => data.lastLines.later, () => null);
+  const line = pickLine(LATER_LINES, lastId);
+  await scheduleOnce('later', line.text, at, LATER_ID);
   let walking = false;
   await updateAppData((data) => {
     walking = data.activeWalk !== null;
-    return { ...data, laterNotificationId: walking ? null : LATER_ID };
+    return {
+      ...data,
+      laterNotificationId: walking ? null : LATER_ID,
+      lastLines: { ...data.lastLines, later: line.id },
+    };
   }).catch(() => {});
   if (walking) await cancelNotification(LATER_ID);
 }
@@ -199,9 +219,16 @@ export async function turnOnDailyReminder(): Promise<void> {
  * 매일 리마인드를 이 시각으로 켠다 (홈의 알림 시간, D-020).
  * 먼저 예약하고 성공하면 저장한다. 예약에 실패하면 저장된 설정은 그대로다.
  * 같은 고정 ID로 예약하므로 이전 시각의 예약은 바뀐다.
+ * 요일 일부만 바뀐 채 실패하면 모두 지우고 저장된 설정으로 되돌린다.
  */
 export async function setDailyReminder(hour: number, minute: number): Promise<void> {
-  await scheduleDailyReminder(hour, minute);
+  try {
+    await scheduleDailyReminder(hour, minute);
+  } catch (error) {
+    await cancelDailyReminder();
+    await restoreDailyReminder().catch(() => {});
+    throw error;
+  }
   await updateAppData((data) => ({
     ...data,
     reminder: { enabled: true, hour, minute, notificationId: REMINDER_ID },
@@ -209,23 +236,38 @@ export async function setDailyReminder(hour: number, minute: number): Promise<vo
   logEvent('reminder_set', { enabled: true, time: formatTime(hour, minute) });
 }
 
-/** 매일 리마인드를 고정 ID로 예약한다. 같은 ID라 이전 예약은 바뀐다 */
-function scheduleDailyReminder(hour: number, minute: number): Promise<string> {
-  return Notifications.scheduleNotificationAsync({
-    identifier: REMINDER_ID,
-    content: { ...NOTIFICATION_TEXT.reminder, data: { kind: 'reminder' satisfies NotificationKind } },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour,
-      minute,
-      channelId: CHANNEL_ID,
-    },
-  });
+/** 매일 리마인드를 요일별 고정 ID로 예약한다 (D-040). 같은 ID라 이전 예약은 바뀐다 */
+async function scheduleDailyReminder(hour: number, minute: number): Promise<void> {
+  for (const [index, line] of REMINDER_LINES.entries()) {
+    const weekday = index + 1; // expo-notifications의 요일은 1(일요일)부터 7(토요일)
+    await Notifications.scheduleNotificationAsync({
+      identifier: reminderId(weekday),
+      content: {
+        title: NOTIFICATION_TITLE,
+        body: line.text,
+        data: { kind: 'reminder' satisfies NotificationKind },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+        weekday,
+        hour,
+        minute,
+        channelId: CHANNEL_ID,
+      },
+    });
+  }
+  await cancelNotification(REMINDER_ID);
+}
+
+/** 요일별 예약과 D-040 전의 매일 반복 예약을 모두 지운다 */
+async function cancelDailyReminder(): Promise<void> {
+  await cancelNotification(REMINDER_ID);
+  for (const index of REMINDER_LINES.keys()) await cancelNotification(reminderId(index + 1));
 }
 
 /** 매일 리마인드를 끈다 (D-020). 시각은 남겨 두어 다시 켤 때 쓴다 */
 export async function turnOffDailyReminder(): Promise<void> {
-  await cancelNotification(REMINDER_ID);
+  await cancelDailyReminder();
   const data = await updateAppData((d) => ({
     ...d,
     reminder: { ...d.reminder, enabled: false, notificationId: null },

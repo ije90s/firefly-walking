@@ -113,9 +113,8 @@ export function laterTime(now: number): number {
 /** 알림 종류. 알림을 눌러 앱을 열었을 때 진입 경로를 나누는 데에도 쓴다 (D-025) */
 export type NotificationKind = 'reminder' | 'later' | 'completion';
 
-/** 알림 문구 (화면 명세 "알림" 표). 반딧불이 말투 */
-export const NOTIFICATION_TEXT: Record<NotificationKind, { title: string; body: string }> = {
-  reminder: { title: '반딧불이', body: '반딧불이가 바깥 공기가 궁금하대요' },
-  later: { title: '반딧불이', body: '지금은 어때요? 10분만!' },
-  completion: { title: '반딧불이', body: '10분 됐어요! 반딧불이가 반짝거려요' },
-};
+/** 알림 제목 */
+export const NOTIFICATION_TITLE = '반딧불이';
+
+/** 완료 알림 문구. 뜻이 분명해야 해서 하나로 고정한다. 리마인드와 다시 알림은 lines.ts (D-040) */
+export const COMPLETION_BODY = '10분 됐어요! 반딧불이가 반짝거려요';
