@@ -15,6 +15,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import Animated, {
   Easing,
+  ReduceMotion,
+  type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
@@ -81,6 +83,19 @@ export type ScreenReaction = FireflyReaction | 'absorb';
 const FLY_TOP = 0.14;
 const FLY_BOTTOM = 0.52;
 
+/**
+ * 반응의 진행은 일정한 빠르기로 간다.
+ * "애니메이션 줄이기"여도 진행시킨다 (Never). 움직임은 아래에서 따로 막고, 밝기 반짝임은 보여 준다.
+ * 이 값이 없으면 바로 끝으로 건너뛰어 눌러도 아무 반응이 없다
+ */
+const linear = (duration: number) => ({
+  duration,
+  easing: Easing.linear,
+  reduceMotion: ReduceMotion.Never,
+});
+/** 날던 중에 다른 반응이 시작되면 제자리로 돌아오는 시간 (ms). 빛 방울이 날아오는 시간보다 짧아야 한다 */
+const SETTLE_MS = 400;
+
 /** 그림판 크기 (몸 크기 배수). 가장 넓은 후광(반짝일 때)이 잘리지 않는 크기 */
 const CANVAS_SCALE = 8.4;
 /** 머리부터 날개까지의 가운데가 칸 가운데에 오도록 몸을 왼쪽으로 옮기는 정도 (몸 크기 배수) */
@@ -133,6 +148,8 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const frameRef = useRef<ViewInstance>(null);
   const tapState = useRef(INITIAL_TAP_STATE);
   const flyP = useSharedValue(0);
+  // 비행을 얼마나 따를지. 1이 평소, 0이면 제자리
+  const flyAmount = useSharedValue(1);
   const wiggleP = useSharedValue(0);
   const roomUp = useSharedValue(0);
   const roomDown = useSharedValue(0);
@@ -158,15 +175,21 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const crumbs = useSharedValue<Crumb[]>([]);
   const trailMs = useSharedValue(0);
   const burstMs = useSharedValue(0);
-  // 새 반응이 시작되면 이전 발자국을 대신한다
   const leaveTrail = useCallback(
     (next: Crumb[]) => {
       if (reduceMotion || g <= 0 || next.length === 0) return;
+      // 앞 반응에서 아직 남아 있는 발자국은 이어서 사라지게 한다. 시각은 새 반응 기준으로 옮긴다
+      const now = trailMs.get();
+      const fading = crumbs
+        .get()
+        .filter(({ at }) => at <= now && now < at + CRUMB_LIFE_MS)
+        .map((crumb) => ({ ...crumb, at: crumb.at - now }));
       // 발자국 좌표는 몸 가운데 기준이라 칸 가운데 기준으로 옮긴다
-      crumbs.set(next.map((crumb) => ({ ...crumb, x: crumb.x + BODY_SHIFT * u })));
+      const added = next.map((crumb) => ({ ...crumb, x: crumb.x + BODY_SHIFT * u }));
+      crumbs.set([...fading, ...added]);
       const total = next[next.length - 1].at + CRUMB_LIFE_MS;
       trailMs.set(0);
-      trailMs.set(withTiming(total, { duration: total, easing: Easing.linear }));
+      trailMs.set(withTiming(total, linear(total)));
     },
     [reduceMotion, g, u, crumbs, trailMs],
   );
@@ -175,22 +198,28 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
     (kind: ScreenReaction, delayMs = 0) => {
       const tail = { x: TAIL.x * u, y: TAIL.y * u };
       // 진행은 0에서 1로 간다. 1(끝)에서는 움직임이 없으므로 0으로 되돌리지 않는다
-      if (kind === 'absorb') {
+      if (kind !== 'fly') {
+        // 날던 중에 S4에서 답하면 제자리로 불러들인다. 빛 방울이 빈자리에 닿지 않게
+        if (flyP.get() > 0 && flyP.get() < 1) {
+          flyAmount.set(
+            withTiming(0, { duration: SETTLE_MS, reduceMotion: ReduceMotion.Never }, () => {
+              'worklet';
+              flyP.set(1);
+              flyAmount.set(1);
+            }),
+          );
+        }
+        if (kind === 'wiggle') {
+          wiggleP.set(0);
+          wiggleP.set(withTiming(1, linear(WIGGLE_MS)));
+          leaveTrail(wiggleCrumbs(tail));
+          return;
+        }
         absorbP.set(0);
-        absorbP.set(
-          withDelay(delayMs, withTiming(1, { duration: ABSORB_FLASH_MS, easing: Easing.linear })),
-        );
+        absorbP.set(withDelay(delayMs, withTiming(1, linear(ABSORB_FLASH_MS))));
         if (reduceMotion) return;
         burstMs.set(0);
-        burstMs.set(
-          withDelay(delayMs, withTiming(BURST_MS, { duration: BURST_MS, easing: Easing.linear })),
-        );
-        return;
-      }
-      if (kind === 'wiggle') {
-        wiggleP.set(0);
-        wiggleP.set(withTiming(1, { duration: WIGGLE_MS, easing: Easing.linear }));
-        leaveTrail(wiggleCrumbs(tail));
+        burstMs.set(withDelay(delayMs, withTiming(BURST_MS, linear(BURST_MS))));
         return;
       }
       wiggleP.set(1);
@@ -202,12 +231,12 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
         roomUp.set(up);
         roomDown.set(down);
         flyP.set(0);
-        flyP.set(withTiming(1, { duration: FLY_MS, easing: Easing.linear }));
+        flyP.set(withTiming(1, linear(FLY_MS)));
         setFlying(true);
         leaveTrail(flyCrumbs(up, down, roomSide, tail));
       });
     },
-    [flyP, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
+    [flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
   );
 
   const onPress = () => {
@@ -236,7 +265,19 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   }, [reactionId, reactionKind]);
 
   // 큰 비행. 자리와 보는 쪽, 기울기
-  const fly = useDerivedValue(() => flyMotion(flyP.get(), roomUp.get(), roomDown.get(), roomSide));
+  const fly = useDerivedValue(() => {
+    const m = flyMotion(flyP.get(), roomUp.get(), roomDown.get(), roomSide);
+    const k = flyAmount.get();
+    // 제자리로 돌아오며 몸을 돌릴 때도 종이처럼 얇아지지 않게
+    const face = 1 + (m.face - 1) * k;
+    return {
+      x: m.x * k,
+      y: m.y * k,
+      flash: 1 + (m.flash - 1) * k,
+      face: (face < 0 ? -1 : 1) * Math.max(0.62, Math.abs(face)),
+      tilt: m.tilt * k,
+    };
+  });
   const moveStyle = useAnimatedStyle(() => {
     if (reduceMotion) return { transform: [{ translateX: 0 }, { translateY: 0 }] };
     const w = wiggleMotion(wiggleP.get(), u / 25);
@@ -319,26 +360,10 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const tipColor = useDerivedValue(() => mix([142, 155, 208], [219, 252, 130], tipLight.value));
   const tipGlow = useDerivedValue(() => [rgba(lightRgb, 0.45 * tipLight.value), rgba(lightRgb, 0)]);
 
-  // 꽁무니 뒤로 흩날리는 빛 알갱이
-  const { recorder, paint } = useBrush();
-  const motes = useMemo(() => stageMotes(stage), [stage]);
-  const motePicture = useDerivedValue(() => {
-    const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, canvasSize, canvasSize));
-    if (lit.value > 0) {
-      motes.forEach(([mx, my, r, strength], i) => {
-        const x = mx + 0.05 * Math.sin(t.value * 0.9 + i * 1.7);
-        const y = my + 0.06 * Math.sin(t.value * 1.1 + i * 2.3);
-        const twinkle = 0.75 + 0.25 * Math.sin(t.value * 2 + i * 2.1);
-        drawGlowDot(canvas, paint, x0 + x * u, y0 + y * u, r * u, strength * twinkle * (0.3 + light.value));
-      });
-    }
-    return recorder.finishRecordingAsPicture();
-  });
-
   return (
     <View ref={frameRef} collapsable={false} style={{ width: box, height: box }}>
       {/* 효과는 반딧불이 뒤에. 칸에 붙어 있어 반딧불이가 날아가도 제자리에 남는다. 반응이 없는 화면(S5)에는 두지 않는다 */}
-      {(onTap || reaction !== undefined) && (
+      {(onTap || reaction !== undefined) && !reduceMotion && (
         <FireflyEffects
           crumbs={crumbs}
           trailMs={trailMs}
@@ -499,7 +524,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
                 color="rgba(214, 222, 244, 0.9)"
               />
 
-              <Picture picture={motePicture} />
+              {stage > 1 && <Motes stage={stage} u={u} x0={x0} y0={y0} t={t} light={light} />}
             </Group>
           </Canvas>
         </Pressable>
@@ -509,6 +534,38 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
 }
 
 const EYE = 'rgb(240, 243, 250)';
+
+/** 꽁무니 뒤로 흩날리는 빛 알갱이. 1단계에는 없다. (x0, y0)은 그림판에서 몸 가운데, u는 몸 크기 (dp) */
+function Motes({
+  stage,
+  u,
+  x0,
+  y0,
+  t,
+  light,
+}: {
+  stage: GrowthStage;
+  u: number;
+  x0: number;
+  y0: number;
+  t: SharedValue<number>;
+  light: SharedValue<number>;
+}) {
+  const { recorder, paint } = useBrush();
+  const motes = useMemo(() => stageMotes(stage), [stage]);
+  const picture = useDerivedValue(() => {
+    const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, u * CANVAS_SCALE, u * CANVAS_SCALE));
+    motes.forEach(([mx, my, r, strength], i) => {
+      const x = mx + 0.05 * Math.sin(t.value * 0.9 + i * 1.7);
+      const y = my + 0.06 * Math.sin(t.value * 1.1 + i * 2.3);
+      const twinkle = 0.75 + 0.25 * Math.sin(t.value * 2 + i * 2.1);
+      const alpha = light.value > 0 ? strength * twinkle * (0.3 + light.value) : 0;
+      drawGlowDot(canvas, paint, x0 + x * u, y0 + y * u, r * u, alpha);
+    });
+    return recorder.finishRecordingAsPicture();
+  });
+  return <Picture picture={picture} />;
+}
 
 /** 날개 색 (뿌리 → 끝). 밝을수록 연두빛이 돈다 */
 function wingShade(lit: number, alpha: number): string[] {
