@@ -68,7 +68,8 @@ export default function ResultScreen() {
   // 답 저장은 한 번만
   const saving = useRef(false);
 
-  // 빛 방울 흡수 연출. 방울이 꼬리에 닿으면(arrived) 빛이 늘어난 모습으로 바꾸고 반짝인다
+  // 빛 방울 흡수 연출. 방울이 꼬리에 닿으면(arrived) 빛이 늘어난 모습으로 바꾼다.
+  // 닿는 순간의 반짝임은 답할 때 미리 걸어 둔다 (아래 reaction의 delayMs)
   const reduceMotion = useReducedMotion();
   const [arrived, setArrived] = useState(false);
   const [absorbDone, setAbsorbDone] = useState(false);
@@ -205,9 +206,7 @@ export default function ResultScreen() {
   const reaction = !answered
     ? null
     : absorbs
-      ? arrived
-        ? 'absorb'
-        : null
+      ? 'absorb'
       : answerReaction(answered.answer, answered.granted);
   // 모은 빛 방울은 그날 첫 빛일 때만 반딧불이 아래에서 기다린다
   const showDrop = result.kind === 'firstLight';
@@ -219,12 +218,21 @@ export default function ResultScreen() {
           stage={growthStage(lights)}
           glow={glowLevel(lights)}
           onTap={absorbing ? undefined : () => logEvent('firefly_tap', { screen: 'result' })}
-          reaction={reaction ? { kind: reaction, id: 1 } : null}
+          reaction={
+            reaction
+              ? {
+                  kind: reaction,
+                  id: 1,
+                  // 방울이 날아가는 시간. 화면을 다시 그리느라 늦지 않게 미리 걸어 둔다
+                  delayMs: reaction === 'absorb' && !reduceMotion ? ABSORB_FLIGHT_MS : 0,
+                }
+              : null
+          }
         />
         {/* 방울은 누를 일이 없다. 투명해진 뒤에도 반딧불이 꼬리 쪽 터치를 가로채지 않게 */}
         {showDrop ? (
           <View style={styles.drop} pointerEvents="none">
-            {absorbs && !arrived && !reduceMotion && (
+            {!reduceMotion && (
               <LightDropTail flight={flight} dx={TO_TAIL.x} dy={TO_TAIL.y} />
             )}
             <Animated.View style={dropStyle}>
@@ -236,7 +244,7 @@ export default function ResultScreen() {
           </View>
         ) : (
           // 방울이 없어도 같은 자리를 비워 둔다 (반딧불이 위치가 바뀌지 않게)
-          <View style={[styles.drop, styles.dropSpace]} pointerEvents="none" />
+          <View style={styles.drop} pointerEvents="none" />
         )}
       </View>
 
@@ -293,10 +301,9 @@ const styles = StyleSheet.create({
   top: {
     alignItems: 'center',
   },
+  // 크기를 정해 둔다. 방울이 없어도 같은 자리를 비우고, 방울 뒤 빛 꼬리가 이 칸 가운데를 기준으로 놓인다
   drop: {
     marginTop: DROP_OFFSET,
-  },
-  dropSpace: {
     width: DROP_SIZE * 0.72,
     height: DROP_SIZE,
   },

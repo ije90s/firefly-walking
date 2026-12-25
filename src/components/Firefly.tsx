@@ -19,6 +19,7 @@ import Animated, {
   useDerivedValue,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -47,7 +48,7 @@ import {
   BURST_MS,
 } from '../rules/lightDrop';
 import { lightRgb, rgba } from '../theme';
-import { AbsorbBurst, drawGlowDot, FireflyTrail, useBrush } from './FireflyEffects';
+import { drawGlowDot, FireflyEffects, useBrush } from './FireflyEffects';
 import { ANTENNAE, CHEEKS, EYE_Y, EYES, fireflyPaths, stageMotes, TAIL, WING_ROOT } from './fireflyShape';
 
 export type FireflyProps = {
@@ -66,7 +67,12 @@ export type FireflyProps = {
    * 화면이 띄우는 반응 (S4 답 뒤). id가 바뀔 때마다 한 번 보여 준다.
    * absorb: 빛 방울을 흡수한 순간. 꽁무니가 환하게 켜지고 빛이 퍼졌다가 잦아든다
    */
-  reaction?: { kind: ScreenReaction; id: number } | null;
+  reaction?: {
+    kind: ScreenReaction;
+    id: number;
+    /** absorb를 이만큼 뒤에 시작한다 (ms). 빛 방울이 날아오는 시간 */
+    delayMs?: number;
+  } | null;
 };
 
 export type ScreenReaction = FireflyReaction | 'absorb';
@@ -148,46 +154,43 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
     return () => clearTimeout(timer);
   }, [flying]);
 
-  // 빛 발자국. 새 반응이 시작되면 이전 것을 대신하고, 다 사라지면 그림판을 치운다
-  const [trail, setTrail] = useState<{ id: number; crumbs: Crumb[]; height: number } | null>(null);
-  useEffect(() => {
-    if (!trail) return;
-    const last = trail.crumbs[trail.crumbs.length - 1].at;
-    const timer = setTimeout(() => setTrail(null), last + CRUMB_LIFE_MS + 100);
-    return () => clearTimeout(timer);
-  }, [trail]);
+  // 빛 발자국과 흡수 순간 퍼지는 빛. 시각(ms)이 0이거나 끝이면 아무것도 보이지 않는다
+  const crumbs = useSharedValue<Crumb[]>([]);
+  const trailMs = useSharedValue(0);
+  const burstMs = useSharedValue(0);
+  // 새 반응이 시작되면 이전 발자국을 대신한다
   const leaveTrail = useCallback(
-    (crumbs: Crumb[], height: number) => {
-      if (reduceMotion || g <= 0 || crumbs.length === 0) return;
+    (next: Crumb[]) => {
+      if (reduceMotion || g <= 0 || next.length === 0) return;
       // 발자국 좌표는 몸 가운데 기준이라 칸 가운데 기준으로 옮긴다
-      const shifted = crumbs.map((crumb) => ({ ...crumb, x: crumb.x + BODY_SHIFT * u }));
-      setTrail((previous) => ({ id: (previous?.id ?? 0) + 1, crumbs: shifted, height }));
+      crumbs.set(next.map((crumb) => ({ ...crumb, x: crumb.x + BODY_SHIFT * u })));
+      const total = next[next.length - 1].at + CRUMB_LIFE_MS;
+      trailMs.set(0);
+      trailMs.set(withTiming(total, { duration: total, easing: Easing.linear }));
     },
-    [reduceMotion, g, u],
+    [reduceMotion, g, u, crumbs, trailMs],
   );
 
-  // 빛 방울이 닿는 순간 퍼지는 빛
-  const [bursting, setBursting] = useState(false);
-  useEffect(() => {
-    if (!bursting) return;
-    const timer = setTimeout(() => setBursting(false), BURST_MS + 100);
-    return () => clearTimeout(timer);
-  }, [bursting]);
-
   const play = useCallback(
-    (kind: ScreenReaction) => {
+    (kind: ScreenReaction, delayMs = 0) => {
       const tail = { x: TAIL.x * u, y: TAIL.y * u };
       // 진행은 0에서 1로 간다. 1(끝)에서는 움직임이 없으므로 0으로 되돌리지 않는다
       if (kind === 'absorb') {
         absorbP.set(0);
-        absorbP.set(withTiming(1, { duration: ABSORB_FLASH_MS, easing: Easing.linear }));
-        if (!reduceMotion) setBursting(true);
+        absorbP.set(
+          withDelay(delayMs, withTiming(1, { duration: ABSORB_FLASH_MS, easing: Easing.linear })),
+        );
+        if (reduceMotion) return;
+        burstMs.set(0);
+        burstMs.set(
+          withDelay(delayMs, withTiming(BURST_MS, { duration: BURST_MS, easing: Easing.linear })),
+        );
         return;
       }
       if (kind === 'wiggle') {
         wiggleP.set(0);
         wiggleP.set(withTiming(1, { duration: WIGGLE_MS, easing: Easing.linear }));
-        leaveTrail(wiggleCrumbs(tail), u * 5);
+        leaveTrail(wiggleCrumbs(tail));
         return;
       }
       wiggleP.set(1);
@@ -201,10 +204,10 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
         flyP.set(0);
         flyP.set(withTiming(1, { duration: FLY_MS, easing: Easing.linear }));
         setFlying(true);
-        leaveTrail(flyCrumbs(up, down, roomSide, tail), 2 * Math.max(up, down, 0) + u * 4);
+        leaveTrail(flyCrumbs(up, down, roomSide, tail));
       });
     },
-    [flyP, wiggleP, absorbP, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
+    [flyP, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
   );
 
   const onPress = () => {
@@ -218,6 +221,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   // 화면이 띄운 반응. 큰 비행이면 터치 쪽 시각도 맞춘다 (비행 중 터치 무시, 끝난 뒤 10초는 작은 반응)
   const reactionId = reaction?.id;
   const reactionKind = reaction?.kind;
+  const reactionDelay = reaction?.delayMs;
   useEffect(() => {
     if (!reactionKind) return;
     if (reactionKind === 'fly') {
@@ -226,7 +230,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
       if (now < tapState.current.flyingUntil) return;
       tapState.current = afterFly(now);
     }
-    play(reactionKind);
+    play(reactionKind, reactionDelay);
     // id가 바뀔 때만 다시 보여 준다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reactionId, reactionKind]);
@@ -249,8 +253,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   // 지금 꽁무니 밝기 (0~1). 0이면 반응 중에도 꺼진 채로 있다. 빛 방울이 닿을 때만 켜진다
   const lit = useDerivedValue(() => {
     const now = glowNow.get();
-    if (now <= 0) return 0;
-    const boosted = Math.min(1, now + 0.25 * (fly.value.flash - 1));
+    const boosted = now <= 0 ? 0 : Math.min(1, now + 0.25 * (fly.value.flash - 1));
     return boosted + (1 - boosted) * absorbKindle(absorbP.get());
   });
   const light = useDerivedValue(() => lit.value * flash.value);
@@ -334,9 +337,15 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
 
   return (
     <View ref={frameRef} collapsable={false} style={{ width: box, height: box }}>
-      {/* 효과는 반딧불이 뒤에. 칸에 붙어 있어 반딧불이가 날아가도 제자리에 남는다 */}
-      {trail && <FireflyTrail key={trail.id} crumbs={trail.crumbs} height={trail.height} />}
-      {bursting && <AbsorbBurst x={(BODY_SHIFT + TAIL.x) * u} y={TAIL.y * u} />}
+      {/* 효과는 반딧불이 뒤에. 칸에 붙어 있어 반딧불이가 날아가도 제자리에 남는다. 반응이 없는 화면(S5)에는 두지 않는다 */}
+      {(onTap || reaction !== undefined) && (
+        <FireflyEffects
+          crumbs={crumbs}
+          trailMs={trailMs}
+          burstMs={burstMs}
+          tail={{ x: (BODY_SHIFT + TAIL.x) * u, y: TAIL.y * u }}
+        />
+      )}
 
       <Animated.View
         style={[{ width: box, height: box }, moveStyle]}
