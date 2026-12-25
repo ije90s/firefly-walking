@@ -1,6 +1,12 @@
 import {
   absorbFlash,
   absorbFlight,
+  absorbKindle,
+  BURST_MS,
+  BURST_RINGS,
+  burstGlow,
+  burstRing,
+  burstSpark,
   easeInOut,
   isDropFormed,
   minutePulse,
@@ -68,10 +74,11 @@ describe('pulseLook', () => {
 
 describe('absorbFlight', () => {
   it('출발점에서 같은 크기로 시작해 꼬리에서 30% 크기가 된다', () => {
-    expect(absorbFlight(0)).toEqual({ travel: 0, scale: 1 });
+    expect(absorbFlight(0)).toEqual({ travel: 0, sway: 0, scale: 1 });
     const end = absorbFlight(1);
     expect(end.travel).toBe(1);
     expect(end.scale).toBeCloseTo(0.3);
+    expect(end.sway).toBeCloseTo(0);
   });
 
   it('중간이면 절반 간다', () => {
@@ -85,5 +92,30 @@ describe('absorbFlash', () => {
     expect(absorbFlash(0.5)).toBeLessThan(absorbFlash(0.1));
     expect(absorbFlash(1)).toBe(1);
     expect(absorbFlash(0)).toBe(1);
+  });
+});
+
+describe('흡수 순간의 빛 (D-041)', () => {
+  it('꽁무니가 닿자마자 환하게 켜지고 자기 밝기로 잦아든다', () => {
+    expect(absorbKindle(0)).toBe(0);
+    expect(absorbKindle(0.01)).toBeGreaterThan(0.85);
+    expect(absorbKindle(0.5)).toBeLessThan(absorbKindle(0.1));
+    expect(absorbKindle(0.999)).toBeLessThan(0.01);
+    expect(absorbKindle(1)).toBe(0);
+  });
+
+  it('퍼지는 빛은 시작 전과 끝난 뒤에 보이지 않는다', () => {
+    for (const ms of [0, BURST_MS]) {
+      expect(burstGlow(ms)).toBe(0);
+      expect(burstSpark(ms, 3).alpha).toBe(0);
+      for (const ring of BURST_RINGS) expect(burstRing(ms, ring).alpha).toBe(0);
+    }
+  });
+
+  it('고리는 퍼질수록 커지고 옅어진다', () => {
+    const early = burstRing(200, BURST_RINGS[0]);
+    const late = burstRing(900, BURST_RINGS[0]);
+    expect(late.radius).toBeGreaterThan(early.radius);
+    expect(late.alpha).toBeLessThan(early.alpha);
   });
 });

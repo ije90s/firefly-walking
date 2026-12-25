@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { logEvent } from '../src/analytics/analytics';
 import { Button } from '../src/components/Button';
 import { Firefly, fireflyTail } from '../src/components/Firefly';
+import { LightDropTail } from '../src/components/FireflyEffects';
 import { LightDrop } from '../src/components/LightDrop';
 import { isDateKey, toDateKey } from '../src/rules/date';
 import { answerReaction } from '../src/rules/fireflyReaction';
@@ -58,7 +59,7 @@ type Params = { minutes?: string; completed?: string; startDate?: string; starte
 
 // S4 결과. 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012).
 // 답한 뒤 반딧불이 반응: "사실 못 나갔어"는 제자리 반짝임, 빛 없이 상쾌·그냥은 큰 비행 (D-015, D-028).
-// 빛을 받으면 빛 방울이 반딧불이 꼬리로 날아가 흡수되고 반딧불이가 밝아진다 (D-012). 그동안은 터치를 받지 않는다 (D-015).
+// 빛을 받으면 빛 방울이 반딧불이 꼬리로 날아가고, 닿는 순간 꽁무니가 환하게 켜지며 빛이 퍼진다 (D-012, D-041). 그동안은 터치를 받지 않는다 (D-015).
 // "사실 못 나갔어"면 빛 방울이 조용히 사라진다.
 export default function ResultScreen() {
   const params = useLocalSearchParams<Params>();
@@ -73,7 +74,6 @@ export default function ResultScreen() {
   const [absorbDone, setAbsorbDone] = useState(false);
   const flight = useSharedValue(0);
   const dropOpacity = useSharedValue(1);
-  const flyDistance = useSharedValue(0);
 
   // 3분 이상이면 저장된 질문(pendingFeedback)을 쓴다. 앱을 껐다 켜서 홈에서 왔을 때도 같다.
   // 3분 미만은 질문을 저장하지 않으므로 S3가 넘긴 값을 쓴다.
@@ -144,9 +144,6 @@ export default function ResultScreen() {
       dropOpacity.set(reduceMotion ? 0 : withTiming(0, { duration: DROP_FADE_MS }));
       return;
     }
-    // 방울 칸 가운데에서 반딧불이 꼬리까지 (위로 가므로 음수)
-    const { box, tailY } = fireflyTail(growthStage(result.lights));
-    flyDistance.set(tailY - (box + DROP_OFFSET + DROP_SIZE / 2));
     const flightMs = reduceMotion ? 0 : ABSORB_FLIGHT_MS;
     flight.set(reduceMotion ? 1 : withTiming(1, { duration: flightMs, easing: Easing.linear }));
     const arrive = setTimeout(() => setArrived(true), flightMs);
@@ -166,7 +163,11 @@ export default function ResultScreen() {
     const f = absorbFlight(flight.get());
     return {
       opacity: flight.get() >= 1 ? 0 : dropOpacity.get(),
-      transform: [{ translateY: f.travel * flyDistance.get() }, { scale: f.scale }],
+      transform: [
+        { translateX: f.travel * TO_TAIL.x + f.sway },
+        { translateY: f.travel * TO_TAIL.y },
+        { scale: f.scale },
+      ],
     };
   });
 
@@ -222,12 +223,17 @@ export default function ResultScreen() {
         />
         {/* 방울은 누를 일이 없다. 투명해진 뒤에도 반딧불이 꼬리 쪽 터치를 가로채지 않게 */}
         {showDrop ? (
-          <Animated.View style={[styles.drop, dropStyle]} pointerEvents="none">
-            <LightDrop
-              progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}
-              size={DROP_SIZE}
-            />
-          </Animated.View>
+          <View style={styles.drop} pointerEvents="none">
+            {absorbs && !arrived && !reduceMotion && (
+              <LightDropTail flight={flight} dx={TO_TAIL.x} dy={TO_TAIL.y} />
+            )}
+            <Animated.View style={dropStyle}>
+              <LightDrop
+                progress={result.completed ? 1 : Math.min(1, result.minutes / WALK_GOAL_MINUTES)}
+                size={DROP_SIZE}
+              />
+            </Animated.View>
+          </View>
         ) : (
           // 방울이 없어도 같은 자리를 비워 둔다 (반딧불이 위치가 바뀌지 않게)
           <View style={[styles.drop, styles.dropSpace]} pointerEvents="none" />
@@ -264,6 +270,9 @@ export default function ResultScreen() {
 /** 반딧불이 아래 빛 방울 높이와, 반딧불이 칸에 겹치는 정도 (dp) */
 const DROP_SIZE = 56;
 const DROP_OFFSET = -8;
+/** 기다리는 방울의 가운데에서 반딧불이 꽁무니까지 (dp). 위로 가므로 y는 음수 */
+const TAIL = fireflyTail();
+const TO_TAIL = { x: TAIL.x, y: TAIL.y - (TAIL.box / 2 + DROP_OFFSET + DROP_SIZE / 2) };
 
 /** S3가 넘긴 값. 3분 미만이거나, S3에서 질문 저장에 실패했을 때 쓴다 */
 function fromParams(params: Params): { minutes: number; completed: boolean; startDate: string } | null {

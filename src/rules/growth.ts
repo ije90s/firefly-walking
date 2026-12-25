@@ -1,4 +1,4 @@
-// 성장과 밝기 규칙 (D-010, D-011). 기준 그림은 design/prototype.html.
+// 성장과 밝기 규칙 (D-010, D-011, D-041). 기준 그림은 design/prototype.html.
 
 export type GrowthStage = 1 | 2 | 3 | 4;
 
@@ -18,10 +18,10 @@ export function growthStage(lights: number): GrowthStage {
 
 /**
  * 밝기 (0~1). 초반에 크게 오르고 뒤로 갈수록 완만하다 (D-011).
- * 빛 0개 0.06, 1개 0.31, 3개 0.49, 10개 0.74, 30개 이상 1.0
+ * 빛이 없으면 꺼져 있다 (0, D-041). 1개 0.31, 3개 0.49, 10개 0.74, 30개 이상 1.0
  */
 export function glowLevel(lights: number): number {
-  if (lights <= 0) return 0.06;
+  if (lights <= 0) return 0;
   const n = Math.min(lights, MAX_GLOW_LIGHTS);
   return 0.14 + (0.86 * Math.log(1 + n)) / Math.log(1 + MAX_GLOW_LIGHTS);
 }
@@ -46,9 +46,4 @@ export function stageProgress(lights: number): number {
  */
 export function justReachedMaxStage(lights: number): boolean {
   return lights === STAGE_THRESHOLDS[STAGE_THRESHOLDS.length - 1];
-}
-
-/** 단계마다 1단계 크기의 14%씩 커지는 배율. 1단계 1, 4단계 1.42 (D-010, prototype.html과 같음) */
-export function stageScale(stage: GrowthStage): number {
-  return 1 + 0.14 * (stage - 1);
 }
