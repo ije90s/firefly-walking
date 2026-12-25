@@ -30,15 +30,22 @@ const STRIP_H = 220;
 
 /**
  * 대사 윗부분의 자리를 재서 배경의 땅 높이를 정한다. 대사는 늘 땅 아래에 놓인다.
- * 대사 줄 수나 버튼 수가 바뀌어도 배경이 오르내리지 않게, 가장 높았던 자리를 계속 쓴다
+ * 대사 줄 수나 버튼 수가 바뀌어도 배경이 오르내리지 않게, 가장 높았던 자리를 계속 쓴다.
+ * 화면 분할처럼 창 크기가 바뀌면 새로 잰다
  */
 export function useGround(): { groundY: number | null; onTextLayout: (e: LayoutChangeEvent) => void } {
-  const [groundY, setGroundY] = useState<number | null>(null);
-  const onTextLayout = useCallback((e: LayoutChangeEvent) => {
-    const y = Math.round(e.nativeEvent.layout.y);
-    setGroundY((previous) => (previous === null ? y : Math.min(previous, y)));
-  }, []);
-  return { groundY, onTextLayout };
+  const { height } = useWindowDimensions();
+  const [ground, setGround] = useState<{ y: number; height: number } | null>(null);
+  const onTextLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const y = Math.round(e.nativeEvent.layout.y);
+      setGround((previous) =>
+        previous?.height === height ? { y: Math.min(previous.y, y), height } : { y, height },
+      );
+    },
+    [height],
+  );
+  return { groundY: ground?.y ?? null, onTextLayout };
 }
 
 /**
