@@ -201,6 +201,9 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
       if (kind !== 'fly') {
         // 날던 중에 S4에서 답하면 제자리로 불러들인다. 빛 방울이 빈자리에 닿지 않게
         if (flyP.get() > 0 && flyP.get() < 1) {
+          // 아직 가지 않은 길의 발자국은 놓지 않는다
+          const now = trailMs.get();
+          crumbs.set(crumbs.get().filter(({ at }) => at <= now));
           flyAmount.set(
             withTiming(0, { duration: SETTLE_MS, reduceMotion: ReduceMotion.Never }, () => {
               'worklet';
@@ -236,7 +239,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
         leaveTrail(flyCrumbs(up, down, roomSide, tail));
       });
     },
-    [flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
+    [crumbs, trailMs, flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
   );
 
   const onPress = () => {
