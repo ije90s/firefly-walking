@@ -364,7 +364,7 @@
         <li><b>빛 지급 시점:</b> 3분 이상 걸으면 "밖 공기 어땠어요?"를 묻고, 답한 뒤에 빛이 들어옵니다. "사실 못 나갔어"를 고르면 빛 없이 따뜻한 대사만 나옵니다 (D-012).</li>
         <li><b>빛 방울:</b> 1분마다 반짝이고, 3분에 방울이 맺히는 순간을 크게 보여줍니다. 아래 점 10개가 걸은 분입니다.</li>
         <li><b>날개:</b> 머리 쪽에서 가슴(몸통 윗부분)으로 옮겼습니다.</li>
-        <li><b>반딧불이 터치:</b> 홈과 결과 화면에서 반딧불이를 누르면 화면 위아래로 날아다닙니다. 10초 안에 또 누르면 제자리에서 살짝 흔들며 반짝입니다. 같은 날 추가 산책에 답하면 항상 날아다닙니다. 보상은 없습니다 (D-015).</li>
+        <li><b>반딧불이 터치:</b> 홈과 결과 화면에서 반딧불이를 누르면 화면을 넓게 날아다니며 지나간 자리에 빛 발자국을 남깁니다 (빛이 1개 이상일 때, D-041). 10초 안에 또 누르면 제자리에서 살짝 흔들며 반짝입니다. 같은 날 추가 산책에 답하면 항상 날아다닙니다. 보상은 없습니다 (D-015).</li>
         <li><b>산책 중 화면:</b> 반딧불이 없이 빛 방울만 가운데에 크게 보여줍니다. 반딧불이는 결과 화면에서 다시 나타나 방울을 받습니다 (D-014).</li>
         <li><b>그만하기:</b> 확인 창이 떠 있는 동안 타이머와 빛 방울이 멈춥니다. [그만할래요]면 누른 시각으로 끝나고, [계속 걷기]면 실제 경과 시간으로 이어갑니다.</li>
         <li><b>그만하기 확인 대사:</b> 3분 전·후 5개씩 중에서 무작위로 나오고, 직전 문구는 다시 나오지 않습니다. 버튼 글자는 고정입니다.</li>
@@ -423,9 +423,10 @@
   };
 
   const stageOf = (n) => (n < 3 ? 1 : n < 10 ? 2 : n < 30 ? 3 : 4);
-  // 초반에 크게 (D-011): 빛 1개 0.31, 3개 0.49, 10개 0.74, 30개 1.0
+  // 초반에 크게 (D-011), 빛이 없으면 꺼짐 (D-041): 빛 1개 0.31, 3개 0.49, 10개 0.74, 30개 1.0
   function glowOf(n) {
-    if (n <= 0) return 0.06;
+    if (n <= 0) return 0;
+    if (n < 1) return n * glowOf(1);
     return 0.14 + 0.86 * Math.log(1 + Math.min(n, 30)) / Math.log(31);
   }
   const nextAt = (n) => STAGE_AT.find((t) => t > n);
@@ -787,80 +788,151 @@
     ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
   }
 
-  function drawFirefly(ctx, x, y, s, g, stage, t, col, flash = 1) {
-    const flick = reduce ? 1 : 1 + 0.05 * Math.sin(t * 2.3) + 0.03 * Math.sin(t * 5.1 + 1);
-    const tailY = y + 8 * s;
+  // 반딧불이 (D-041). 몸 크기 1을 기준으로 한 좌표. 원점은 목 아래 몸 가운데, 왼쪽을 본다. 앱은 src/components/fireflyShape.ts
+  const TAIL = [0.31, 0.5];
+  const WING_SIZE = [0.8, 0.96, 1.12, 1.26];
+  const MOTES = [[.92,.42,.04,.85],[1.02,.8,.028,.6],[.62,1.12,.034,.7],[1.22,.55,.03,.6],[1.12,.12,.044,.8],[.18,1.18,.024,.5],
+    [1.4,.86,.04,.65],[1.44,.28,.026,.5],[.95,1.18,.046,.75],[1.3,-.14,.03,.55],[1.62,.58,.022,.4],[1.02,-.42,.024,.45]];
+  const MOTE_COUNT = [0, 3, 6, 12];
+  const UNIT = 25; // s가 1일 때 몸 크기 (px)
+  const tailAt = (x, y, s) => ({ x: x + (TAIL[0] - 1 / 6) * UNIT * s, y: y + TAIL[1] * UNIT * s });
+  const mix = (a, b, k) => { k = Math.max(0, Math.min(1, k)); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(",")})`; };
+  function eyeOpen(t) {
+    const round = Math.floor(t / 4.2), at = t - round * 4.2;
+    const lid = (m) => { const d = Math.abs(at - m); return d >= 0.13 ? 1 : Math.max(0, (d - 0.05) / 0.08); };
+    return round % 2 ? Math.min(lid(2.6), lid(2.95)) : lid(2.6);
+  }
+  function glowDot(ctx, x, y, r, a, col) {
+    if (a <= 0) return;
+    const soft = ctx.createRadialGradient(x, y, 0, x, y, r * 3.5);
+    soft.addColorStop(0, rgba(col.rgb, 0.6 * a)); soft.addColorStop(0.5, rgba(col.rgb, 0.2 * a)); soft.addColorStop(1, rgba(col.rgb, 0));
+    ctx.fillStyle = soft; ellipse(ctx, x, y, r * 3.5, r * 3.5); ctx.fill();
+    ctx.fillStyle = rgba(col.core, a); ellipse(ctx, x, y, r, r); ctx.fill();
+  }
 
-    // halo
-    const haloR = s * (24 + 90 * g) * flick * (flash > 1 ? 1 + (flash - 1) * 0.35 : 1);
-    const halo = ctx.createRadialGradient(x, tailY, 0, x, tailY, haloR);
-    halo.addColorStop(0, rgba(col.rgb, (0.22 + 0.5 * g) * flash));
-    halo.addColorStop(0.35, rgba(col.rgb, (0.06 + 0.2 * g) * flash));
-    halo.addColorStop(1, rgba(col.rgb, 0));
-    ctx.fillStyle = halo;
-    ctx.fillRect(x - haloR, tailY - haloR, haloR * 2, haloR * 2);
+  // face: 1 왼쪽, -1 오른쪽을 봄. tilt: 기울기 (도). fast: 큰 비행 중 빠른 날갯짓
+  function drawFirefly(ctx, x, y, s, g, stage, t, col, flash = 1, { face = 1, tilt = 0, fast = false } = {}) {
+    const u = UNIT * s, light = g * flash, w = WING_SIZE[stage - 1];
+    const time = reduce ? 0 : t;
+    ctx.save();
+    ctx.translate(x - u / 6, y);
+    ctx.rotate(tilt * Math.PI / 180);
+    ctx.scale(u * face, u);
+    ctx.lineCap = "round";
+    const line = (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); };
+    const fill = (color) => { ctx.fillStyle = color; ctx.fill(); };
+    const grad = (x1, y1, x2, y2, stops) => { const l = ctx.createLinearGradient(x1, y1, x2, y2); stops.forEach(([p, c]) => l.addColorStop(p, c)); return l; };
+    const radial = (cx, cy, r, stops) => { const l = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); stops.forEach(([p, c]) => l.addColorStop(p, c)); return l; };
+    const curve = (x0, y0, ...cs) => { ctx.beginPath(); ctx.moveTo(x0, y0); cs.forEach((c) => (c.length === 4 ? ctx.quadraticCurveTo(...c) : ctx.bezierCurveTo(...c))); };
+    const oval = (cx, cy, ow, oh) => ellipse(ctx, cx, cy, ow / 2, oh / 2);
 
-    // wings
-    const flap = reduce ? 0 : Math.sin(t * 10) * 0.22;
-    ctx.fillStyle = "rgba(200,214,255,0.14)";
-    ctx.strokeStyle = "rgba(200,214,255,0.32)";
-    ctx.lineWidth = 1;
-    // 날개는 가슴(y - 4s)에서 뻗어 나와 배 쪽으로 기운다
-    if (stage === 1) {
-      for (const d of [-1, 1]) { ellipse(ctx, x + d * 6.5 * s, y - 2 * s, 3.5 * s, 2.4 * s, d * 0.6); ctx.fill(); ctx.stroke(); }
-    } else {
-      const w = stage >= 3 ? 1.35 : 1;
-      for (const d of [-1, 1]) {
-        ellipse(ctx, x + d * 10 * s * w, y - 1 * s, 11 * s * w, 5.5 * s * w, d * (0.45 + flap));
-        ctx.fill(); ctx.stroke();
-        if (stage >= 3) { ellipse(ctx, x + d * 8.5 * s, y + 5 * s, 7 * s, 3.5 * s, d * (0.9 + flap)); ctx.fill(); ctx.stroke(); }
-      }
+    // 날개
+    ctx.save();
+    ctx.translate(0.12, -0.05); ctx.rotate(Math.sin(time * (fast ? 34 : 12)) * (fast ? 0.3 : 0.16)); ctx.translate(-0.12, 0.05);
+    const feather = (dx, dy, k, a) => {
+      curve(0.02 + dx, -0.1 + dy,
+        [0.2 + dx, -0.28 + dy, 0.4 * k + dx, -0.62 * k + dy, 0.7 * k + dx, -0.79 * k + dy],
+        [0.76 * k + dx, -0.5 * k + dy, 0.55 * k + dx, -0.16 * k + dy, 0.17 + dx, -0.02 + dy],
+        [0.07 + dx, -0.01 + dy, 0.02 + dx, -0.02 + dy, -0.01 + dx, -0.1 + dy]);
+      fill(grad(-0.02, -0.1, 0.5, -0.6, [[0, "rgba(193,235,255,0)"], [0.55, `rgba(${137 + 30 * g},${216 + 22 * g},${246 - 45 * g},${a})`], [1, `rgba(${227 + 20 * g},250,${255 - 70 * g},${a * 0.8})`]]));
+    };
+    feather(0.12, -0.015, w, 0.6);
+    if (stage >= 3) feather(-0.13, 0.055, w * 0.72, 0.36);
+    const vein = "rgba(218,246,255,0.3)";
+    curve(0.14, -0.105, [0.34 * w, -0.39 * w, 0.82 * w, -0.73 * w]); line(vein, 1 / u);
+    curve(0.18, -0.08, [0.4 * w, -0.25 * w, 0.57 * w, -0.47 * w]); line(vein, 1 / u);
+    if (stage >= 3) { curve(0.015, -0.045, [0.12 * w, -0.19 * w, 0.4 * w, -0.48 * w]); line(vein, 1 / u); }
+    ctx.restore();
+    // 등의 어두운 겉날개
+    curve(-0.11, -0.04, [-0.13, -0.24, 0.02, -0.42, 0.2, -0.44], [0.27, -0.29, 0.24, -0.1, 0.12, 0.09], [0.02, 0.07, -0.06, 0.02, -0.11, -0.04]); fill("rgb(28,39,74)");
+    curve(-0.005, -0.06, [0.12, -0.26, 0.32, -0.38, 0.45, -0.32], [0.47, -0.14, 0.35, 0.03, 0.16, 0.12], [0.08, 0.08, 0.03, 0.01, -0.005, -0.06]); fill("rgb(37,50,88)");
+
+    // 더듬이. 3단계부터 끝이 빛난다
+    const tip = stage >= 3 ? Math.min(1, light * 1.2) : 0;
+    for (const [ax, bx, tx, ty] of [[-0.25, -0.3, -0.47, -0.93], [-0.03, -0.01, 0.13, -0.95]]) {
+      curve(ax, -0.66, [bx, -0.88, tx, ty]); line("rgb(142,155,208)", Math.max(1.6 / u, 0.026));
+      if (tip) { oval(tx, ty, 0.3, 0.3); fill(radial(tx, ty, 0.15, [[0, rgba(col.rgb, 0.45 * tip)], [1, rgba(col.rgb, 0)]])); }
+      oval(tx, ty, 0.095, 0.095); fill(mix([142, 155, 208], [219, 252, 130], tip));
     }
 
-    // abdomen (the light)
-    ellipse(ctx, x, tailY, (7 + stage * 0.6) * s, (10 + stage * 0.8) * s);
-    ctx.fillStyle = "#3A4270";
-    ctx.fill();
-    const k = Math.min(1, (0.2 + 0.8 * g) * flash);
-    const lamp = ctx.createRadialGradient(x, tailY + 2 * s, 0, x, tailY, (10 + stage) * s);
-    lamp.addColorStop(0, rgba(col.core, k));
-    lamp.addColorStop(0.55, rgba(col.rgb, k * 0.95));
-    lamp.addColorStop(1, rgba(col.rgb, k * 0.35));
-    ellipse(ctx, x, tailY, (7 + stage * 0.6) * s, (10 + stage * 0.8) * s);
-    ctx.fillStyle = lamp;
-    ctx.fill();
+    // 몸, 팔, 목도리, 머리
+    curve(-0.24, -0.16, [-0.05, -0.22, 0.22, -0.12, 0.34, 0.04], [0.48, 0.2, 0.5, 0.44, 0.36, 0.6], [0.18, 0.74, -0.1, 0.62, -0.25, 0.42], [-0.38, 0.24, -0.42, -0.02, -0.24, -0.16]);
+    fill(grad(-0.34, 0, 0.34, 0.5, [[0, "rgb(112,130,182)"], [0.5, "rgb(66,81,132)"], [1, "rgb(44,56,97)"]]));
+    curve(-0.27, 0.15, [-0.36, 0.19, -0.4, 0.13]); line("rgb(134,151,200)", 0.075);
+    curve(-0.1, 0.2, [-0.17, 0.27, -0.23, 0.23]); line("rgb(134,151,200)", 0.075);
+    oval(-0.045, -0.115, 0.56, 0.42); fill(grad(-0.3, -0.1, 0.25, 0.1, [[0, "rgb(255,176,120)"], [0.55, "rgb(232,130,90)"], [1, "rgb(190,88,70)"]]));
+    oval(-0.1, -0.36, 0.82, 0.75);
+    fill(grad(-0.35, -0.7, 0.25, 0.06, [[0, "rgb(142,197,230)"], [0.28, "rgb(74,91,145)"], [0.72, "rgb(49,61,106)"], [1, mix([49, 61, 106], [119, 156, 126], g)]]));
+    oval(-0.24, -0.57, 0.32, 0.12); fill("rgba(202,228,246,0.22)");
 
-    // thorax + head
-    ctx.fillStyle = "#2B3258";
-    ellipse(ctx, x, y - 4 * s, 6.5 * s, 6 * s); ctx.fill();
-    ellipse(ctx, x, y - 13 * s, 5.5 * s, 5.2 * s); ctx.fill();
-    ctx.fillStyle = "#EEF1FA";
-    for (const d of [-1, 1]) { ellipse(ctx, x + d * 2.2 * s, y - 13.5 * s, 1.1 * s, 1.2 * s); ctx.fill(); }
-
-    // antennae
-    ctx.strokeStyle = "#5C6594";
-    ctx.lineWidth = 1.2 * Math.min(s, 1.6);
-    for (const d of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(x + d * 2 * s, y - 17 * s);
-      ctx.quadraticCurveTo(x + d * 3 * s, y - 24 * s, x + d * 8 * s, y - 26 * s);
-      ctx.stroke();
-      if (stage >= 3) {
-        ellipse(ctx, x + d * 8 * s, y - 26 * s, 1.5 * s, 1.5 * s);
-        ctx.fillStyle = rgba(col.rgb, 0.5 + 0.5 * g);
-        ctx.fill();
-      }
+    // 후광과 꽁무니. 빛이 0이면 꺼져 있다
+    const [TX, TY] = TAIL;
+    if (g > 0) {
+      const flick = reduce ? 1 : 1 + 0.03 * Math.sin(t * 2.3) + 0.02 * Math.sin(t * 5.1 + 1);
+      const r = (0.8 + 1.7 * g) * (1 + (flash - 1) * 0.35) * flick, a = Math.min(0.85, 0.62 * Math.pow(g, 0.7) * flash);
+      oval(TX, TY, r * 2, r * 2);
+      fill(radial(TX, TY, r, [[0, rgba(col.rgb, a)], [0.25, rgba(col.rgb, a * 0.5)], [0.5, rgba(col.rgb, a * 0.2)], [0.75, rgba(col.rgb, a * 0.06)], [1, rgba(col.rgb, 0)]]));
     }
+    const ca = 0.5, sa = Math.sqrt(3) / 2;
+    const p = (l, v) => [TX + l * ca - v * sa, TY + l * sa + v * ca];
+    curve(...p(-0.4, 0), [...p(-0.4, -0.23), ...p(-0.24, -0.36), ...p(-0.05, -0.355)], [...p(0.18, -0.345), ...p(0.36, -0.215), ...p(0.47, -0.105)],
+      [...p(0.535, -0.04), ...p(0.535, 0.04), ...p(0.47, 0.105)], [...p(0.36, 0.215), ...p(0.18, 0.345), ...p(-0.05, 0.355)], [...p(-0.24, 0.36), ...p(-0.4, 0.23), ...p(-0.4, 0)]);
+    fill(radial(TX + 0.02, TY + 0.1, 0.5, [[0, mix([98, 113, 156], [246, 255, 214], light * 3.2)], [0.5, mix([84, 98, 140], [216, 242, 106], light * 2.3)], [1, mix([62, 74, 114], [170, 205, 80], light * 1.3)]]));
+    fill(grad(0.04, 0.16, 0.26, 0.44, [[0, "rgba(47,60,102,0.95)"], [0.45, "rgba(47,60,102,0.45)"], [1, "rgba(47,60,102,0)"]]));
 
-    // stage 4 sparkles
-    if (stage >= 4) {
-      for (let i = 0; i < 5; i++) {
-        const a = (reduce ? 0 : t * 0.6) + (i * Math.PI * 2) / 5;
-        const r = 34 * s;
-        ellipse(ctx, x + Math.cos(a) * r, tailY - 6 * s + Math.sin(a) * r * 0.55, 1.6 * s, 1.6 * s);
-        ctx.fillStyle = rgba(col.core, 0.85);
-        ctx.fill();
-      }
+    // 얼굴
+    const open = reduce ? 1 : eyeOpen(t);
+    for (const ex of [-0.29, -0.055]) {
+      if (open < 0.2) { curve(ex - 0.058, -0.295, [ex, -0.255, ex + 0.058, -0.295]); line("rgb(240,243,250)", 1.4 / u); }
+      else { oval(ex, -0.305, 0.105, 0.135 * open); fill("rgb(240,243,250)"); }
+    }
+    for (const cx of [-0.385, 0.035]) { oval(cx, -0.195, 0.1, 0.055); fill("rgba(240,140,130,0.4)"); }
+    curve(-0.225, -0.195, [-0.172, -0.145, -0.12, -0.195]); line("rgba(214,222,244,0.9)", 1.3 / u);
+
+    // 꽁무니 뒤로 흩날리는 빛 알갱이
+    if (g > 0) MOTES.slice(0, MOTE_COUNT[stage - 1]).forEach(([mx, my, r, a], i) =>
+      glowDot(ctx, mx + 0.05 * Math.sin(time * 0.9 + i * 1.7), my + 0.06 * Math.sin(time * 1.1 + i * 2.3), r, Math.min(1, a * (0.75 + 0.25 * Math.sin(time * 2 + i * 2.1)) * (0.3 + light)), col));
+    ctx.restore();
+  }
+
+  // 큰 비행: 왼쪽과 오른쪽을 한 번씩 돌고 제자리로. 앱은 src/rules/fireflyReaction.ts의 flyMotion
+  function flyMotion(p, up, down, side) {
+    if (p <= 0 || p >= 1) return { x: 0, y: 0, flash: 1, face: 1, tilt: 0 };
+    const a = (p - Math.sin(2 * Math.PI * p) / (2 * Math.PI) * 0.85) * 2 * Math.PI;
+    const env = Math.sin(Math.PI * p), wave = Math.sin(2 * a), heading = Math.cos(a);
+    const face = (heading < 0 ? -1 : 1) * Math.min(1, 0.62 + Math.abs(heading) * 2.2);
+    return { x: -Math.sin(a) * side, y: wave > 0 ? -wave * Math.max(0, up) * 0.95 : -wave * Math.max(0, down) * 0.82,
+      flash: 1 + 0.5 * env, face, tilt: Math.cos(2 * a) * 13 * Math.min(1, env * 2) * face };
+  }
+
+  // 빛 발자국: 지나간 자리에 놓였다가 2.2초에 걸쳐 사라진다
+  let crumbs = [];
+  let crumbFrom = null;
+  function drawCrumbs(ctx, now, col) {
+    crumbs = crumbs.filter((c) => now - c.t < 2200);
+    for (const c of crumbs) {
+      const age = now - c.t;
+      if (age > 0) glowDot(ctx, c.x, c.y + age / 1000 * c.fall, c.r, Math.min(1, age / 120) * Math.pow(1 - age / 2200, 1.3), col);
+    }
+  }
+
+  // 빛 방울이 꽁무니에 닿은 뒤 sec초: 화면을 채우는 빛, 고리 2개, 알갱이 14개
+  function drawBurst(ctx, x, y, sec, col) {
+    if (sec <= 0 || sec >= 1.6) return;
+    const a = 0.34 * Math.exp(-3 * sec) * (1 - sec / 1.6);
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, 330);
+    gr.addColorStop(0, rgba(col.rgb, a)); gr.addColorStop(0.45, rgba(col.rgb, a * 0.35)); gr.addColorStop(1, rgba(col.rgb, 0));
+    ctx.fillStyle = gr; ellipse(ctx, x, y, 330, 330); ctx.fill();
+    const out = (q) => 1 - Math.pow(1 - Math.min(1, Math.max(0, q)), 2);
+    for (const [delay, k] of [[0, 1], [0.18, 0.55]]) {
+      const z = (sec - delay) / 1.1;
+      if (z <= 0 || z >= 1) continue;
+      ellipse(ctx, x, y, 14 + out(z) * 120, 14 + out(z) * 120);
+      ctx.strokeStyle = rgba(col.rgb, 0.8 * (1 - z) * k); ctx.lineWidth = 3 * (1 - z) + 0.5; ctx.stroke();
+    }
+    for (let i = 0; i < 14; i++) {
+      const d = 16 + out(sec / 1.1) * (50 + (i * 37) % 60);
+      glowDot(ctx, x + Math.cos(i * 2.4) * d, y + Math.sin(i * 2.4) * d + sec * sec * 8, 1.6 + (i % 3) * 0.6, 1 - sec / 1.6, col);
     }
   }
 
@@ -953,7 +1025,8 @@
 
   // 반딧불이 터치 반응 (홈, 결과 화면). 보상은 없고 반응만 한다. 앱에서는 firefly_tap 이벤트를 남긴다
   // 큰 비행은 가끔만: 비행이 끝나고(또는 마지막으로 누르고) 10초 안에 또 누르면 제자리에서 살짝 흔들며 반짝인다
-  const FLY_SEC = 2.4, WIGGLE_SEC = 0.5, QUIET_SEC = 10;
+  const FLY_SEC = 3.4, WIGGLE_SEC = 0.5, QUIET_SEC = 10;
+  let wiggled = 0;
   let flyT0 = 0, wiggleT0 = 0, quietUntil = 0, ffPos = null;
   function fly() { flyT0 = performance.now(); wiggleT0 = 0; quietUntil = flyT0 + (FLY_SEC + QUIET_SEC) * 1000; }
   function wiggle() { wiggleT0 = performance.now(); }
@@ -1012,22 +1085,28 @@
     }
 
     const stage = stageOf(Math.floor(S.disp + 0.001));
-    const s = cur.s * (1 + 0.14 * (stage - 1));
+    const s = cur.s; // 크기는 모든 단계에서 같다 (D-041)
+    let pose = {};
     const bob = reduce ? 0 : Math.sin(t * 1.4) * 4;
     let x = W / 2, y = H * cur.y + bob;
-    // 신난 반딧불이: 화면 위쪽(14%)까지 올라갔다가 대사 바로 위(52%)까지 내려오기를 두 번, 좌우로 살짝 흔들림
+    const dot = (px, py, i, fall, delay = 0) => crumbs.push({ t: now + delay, x: px, y: py, r: 2.4 + (i * 7 % 3) * 0.7, fall });
+    // 신난 반딧불이: 위로는 화면 14%, 아래로는 52%(대사 바로 위)까지, 좌우로 넓게
     if (flyT0 && (S.screen === "S1" || S.screen === "S4")) {
-      const p = (now - flyT0) / 1000;
-      if (p < FLY_SEC) {
-        const env = Math.sin(Math.PI * p / FLY_SEC);
-        const wave = -Math.sin(p * Math.PI * 4 / FLY_SEC); // 위로 먼저
-        const room = wave < 0 ? y - H * 0.14 : H * 0.52 - y;
+      const p = (now - flyT0) / 1000 / FLY_SEC;
+      if (p < 1) {
+        const m = flyMotion(p, y - H * 0.14, H * 0.52 - y, W / 2 - 62);
         if (!reduce) {
-          y += wave * Math.max(0, room) * Math.min(1, env * 1.6);
-          x += Math.sin(p * Math.PI * 6 / FLY_SEC) * W * 0.07 * env;
+          x += m.x; y += m.y;
+          pose = { face: m.face, tilt: m.tilt, fast: true };
+          const at = { x: x + (TAIL[0] * m.face - 1 / 6) * UNIT * s, y: y + TAIL[1] * UNIT * s };
+          if (!crumbFrom) crumbFrom = { ...at, n: 0 };
+          else if (S.disp > 0 && Math.hypot(at.x - crumbFrom.x, at.y - crumbFrom.y) >= 30) {
+            dot(at.x + Math.sin(crumbFrom.n * 2.4) * 7, at.y, crumbFrom.n, 3);
+            crumbFrom = { ...at, n: crumbFrom.n + 1 };
+          }
         }
-        flash = Math.max(flash, 1 + 0.5 * env);
-      } else flyT0 = 0;
+        flash = Math.max(flash, m.flash);
+      } else { flyT0 = 0; crumbFrom = null; }
     }
     if (wiggleT0 && (S.screen === "S1" || S.screen === "S4")) {
       const p = (now - wiggleT0) / 1000;
@@ -1038,9 +1117,20 @@
       } else wiggleT0 = 0;
     }
     ffPos = { x, y, s };
+    const tail = tailAt(x, y, s);
+    if (wiggleT0 && wiggleT0 !== wiggled && !reduce && S.disp > 0) [-1, 0, 1].forEach((d, i) => dot(tail.x + d * 17, tail.y + 16, i, 16, 60 + i * 140));
+    wiggled = wiggleT0;
+    // 흡수 순간: 꽁무니가 환하게 켜졌다가 자기 밝기로 잦아든다
+    let g = glowOf(S.disp);
+    if (S.screen === "S4" && S.s4 && S.s4.gained && !reduce) {
+      const since = (now - S.s4.t0) / 1000 - 1.2;
+      if (since > 0) g += (1 - g) * 0.95 * Math.exp(-since * 1.5);
+      drawBurst(ctx, tail.x, tail.y, since, col);
+    }
+    drawCrumbs(ctx, now, col);
     if (cur.a > 0.01) {
       ctx.globalAlpha = cur.a;
-      drawFirefly(ctx, x, y, s, glowOf(S.disp), stage, t, col, flash);
+      drawFirefly(ctx, x, y, s, g, stage, t, col, flash, pose);
       ctx.globalAlpha = 1;
     }
 
@@ -1067,9 +1157,11 @@
       if (el >= 10) completeWalk();
     }
     if (flight !== null) {
-      const fy = dropTop + (y + 8 * s - dropTop) * flight;
-      const size = DROP_H * (1 - 0.7 * flight);
-      drawDrop(ctx, x, fy - size * 0.2, size, S.s4.fill, col);
+      // 살짝 휘어 날아가고 뒤에 빛 꼬리가 남는다
+      const at = (q) => ({ x: x + (tail.x - x) * q + Math.sin(q * Math.PI) * 40, y: dropTop + (tail.y - dropTop) * q });
+      for (let i = 6; i > 0; i--) if (flight - i * 0.05 > 0) { const c = at(flight - i * 0.05); glowDot(ctx, c.x, c.y + DROP_H * 0.4 * (1 - flight), (6 - i * 0.7) * (1 - 0.7 * flight), 0.55 * (1 - i / 7), col); }
+      const size = DROP_H * (1 - 0.7 * flight), c = at(flight);
+      drawDrop(ctx, c.x, c.y - size * 0.2, size, S.s4.fill, col);
     } else if (S.screen === "S4" && S.s4 && S.s4.asks && !S.s4.gained && fade > 0 && S.s4.canGain) {
       // 답하기 전: 모은 빛 방울이 반딧불이 아래에서 기다린다
       ctx.globalAlpha = fade;
@@ -1094,7 +1186,7 @@
       g.fillStyle = "#101830";
       g.fillRect(0, 0, 72, 72);
       const st = stageOf(n);
-      drawFirefly(g, 36, 34, 0.72 * (1 + 0.14 * (st - 1)), glowOf(n), st, 0, col, 1);
+      drawFirefly(g, 34, 36, 0.9, glowOf(n), st, 0, col, 1);
     });
   }
 

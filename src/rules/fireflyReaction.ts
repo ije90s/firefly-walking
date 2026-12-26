@@ -1,7 +1,8 @@
-// 반딧불이 반응 규칙 (D-015, D-028). 기준 움직임은 design/prototype.html의 tapFirefly와 frame.
+// 반딧불이 움직임 규칙 (D-015, D-028, D-041). 기준 움직임은 design/prototype.html의 tapFirefly와 frame.
 // 반응은 두 가지다.
-// - 큰 비행 (fly): 화면 위쪽까지 올라갔다가 대사 바로 위까지 내려오기를 두 번, 좌우로 살짝 흔들림
+// - 큰 비행 (fly): 화면을 넓게 쓰며 왼쪽과 오른쪽을 한 번씩 돌고 제자리로 온다. 가는 쪽을 본다
 // - 제자리 반짝임 (wiggle): 제자리에서 살짝 흔들며 한 번 반짝임
+// 두 반응 모두 지나간 자리에 빛 발자국이 잠깐 남는다. 모은 빛과는 상관없다 (줄지 않는다)
 // 아래 계산 함수 중 'worklet'이 붙은 것은 애니메이션을 그리는 쪽(UI 스레드)에서도 부른다.
 
 import type { FeedbackAnswer } from './light';
@@ -9,7 +10,7 @@ import type { FeedbackAnswer } from './light';
 export type FireflyReaction = 'fly' | 'wiggle';
 
 /** 큰 비행 길이 */
-export const FLY_MS = 2400;
+export const FLY_MS = 3400;
 /** 제자리 반짝임 길이 */
 export const WIGGLE_MS = 500;
 /** 큰 비행이 끝난 뒤(또는 마지막으로 누른 뒤) 이 시간 안에 또 누르면 제자리 반짝임 */
@@ -60,33 +61,117 @@ export function answerReaction(answer: FeedbackAnswer, granted: boolean): Firefl
   return 'fly';
 }
 
+/** 큰 비행에서 좌우 화면 끝에 남기는 자리 (dp). 반딧불이 몸이 잘리지 않게 */
+export const FLY_SIDE_MARGIN = 62;
+
 /**
- * 큰 비행 중 위치와 밝기.
+ * 큰 비행 중 위치와 모습. 옆으로 누운 8자처럼
+ * 왼쪽 위 → 왼쪽 아래 → 오른쪽 위 → 오른쪽 아래를 지나 제자리로 온다 (D-041).
  * @param p 진행 (0~1)
  * @param roomUp 위로 갈 수 있는 거리 (dp). 반딧불이 가운데에서 화면 높이 14% 지점까지
  * @param roomDown 아래로 갈 수 있는 거리 (dp). 화면 높이 52% 지점(대사 바로 위)까지
- * @param width 화면 너비 (dp). 좌우 흔들림은 너비의 7%까지
+ * @param roomSide 왼쪽·오른쪽으로 갈 수 있는 거리 (dp)
+ * @returns face는 보는 쪽 (1 왼쪽, -1 오른쪽. 방향을 돌릴 때 잠깐 좁아진다), tilt는 기울기 (도)
  */
 export function flyMotion(
   p: number,
   roomUp: number,
   roomDown: number,
-  width: number,
-): { x: number; y: number; flash: number } {
+  roomSide: number,
+): { x: number; y: number; flash: number; face: number; tilt: number } {
   'worklet';
-  if (p <= 0 || p >= 1) return { x: 0, y: 0, flash: 1 };
-  const sec = p * (FLY_MS / 1000);
-  const total = FLY_MS / 1000;
-  // 시작과 끝은 부드럽게, 가운데에서 가장 크게
+  if (p <= 0 || p >= 1) return { x: 0, y: 0, flash: 1, face: 1, tilt: 0 };
+  // 천천히 떠나고 천천히 돌아온다
+  const angle = (p - (Math.sin(2 * Math.PI * p) / (2 * Math.PI)) * 0.85) * 2 * Math.PI;
   const env = Math.sin(Math.PI * p);
-  // 위로 먼저. 두 번 오르내린다
-  const wave = -Math.sin((sec * Math.PI * 4) / total);
-  const room = wave < 0 ? Math.max(0, roomUp) : Math.max(0, roomDown);
+  const wave = Math.sin(2 * angle);
+  const heading = Math.cos(angle);
+  const face = (heading < 0 ? -1 : 1) * Math.min(1, 0.62 + Math.abs(heading) * 2.2);
   return {
-    x: Math.sin((sec * Math.PI * 6) / total) * width * 0.07 * env,
-    y: wave * room * Math.min(1, env * 1.6),
+    x: -Math.sin(angle) * Math.max(0, roomSide),
+    y: wave > 0 ? -wave * Math.max(0, roomUp) * 0.95 : -wave * Math.max(0, roomDown) * 0.82,
     flash: 1 + 0.5 * env,
+    face,
+    tilt: Math.cos(2 * angle) * 13 * Math.min(1, env * 2) * face,
   };
+}
+
+/** 빛 발자국 하나. x, y는 쉬고 있는 반딧불이 몸 가운데 기준 (dp) */
+export type Crumb = {
+  /** 반응을 시작하고 이 시간 뒤에 놓인다 (ms) */
+  at: number;
+  x: number;
+  y: number;
+  /** 반지름 (dp) */
+  r: number;
+  /** 놓인 뒤 가라앉는 빠르기 (dp/초) */
+  fall: number;
+};
+
+/** 빛 발자국이 남아 있는 시간 */
+export const CRUMB_LIFE_MS = 2200;
+/** 큰 비행에서 발자국 사이 거리 (dp) */
+const CRUMB_GAP = 30;
+
+/** 큰 비행에서 꽁무니가 지나간 길에 같은 간격으로 놓는 발자국 */
+export function flyCrumbs(
+  roomUp: number,
+  roomDown: number,
+  roomSide: number,
+  tail: { x: number; y: number },
+): Crumb[] {
+  const crumbs: Crumb[] = [];
+  const steps = 240;
+  let previous = { x: 0, y: 0 };
+  let travelled = 0;
+  for (let step = 1; step < steps; step++) {
+    const p = step / steps;
+    const { x, y, face } = flyMotion(p, roomUp, roomDown, roomSide);
+    travelled += Math.hypot(x - previous.x, y - previous.y);
+    previous = { x, y };
+    if (travelled < CRUMB_GAP) continue;
+    travelled -= CRUMB_GAP;
+    const i = crumbs.length;
+    crumbs.push({
+      at: p * FLY_MS,
+      // 자로 잰 듯 보이지 않게 좌우로 조금씩 흩는다
+      x: x + tail.x * face + Math.sin(i * 2.4) * 7,
+      y: y + tail.y,
+      r: 2.4 + ((i * 7) % 3) * 0.7,
+      fall: 3,
+    });
+  }
+  return crumbs;
+}
+
+/** 제자리 반짝임에서 꽁무니 아래로 떨어지는 발자국 3개 */
+export function wiggleCrumbs(tail: { x: number; y: number }): Crumb[] {
+  return [60, 200, 340].map((at, i) => ({
+    at,
+    x: tail.x + (i - 1) * 17,
+    y: tail.y + 16,
+    r: 2.4 + i * 0.4,
+    fall: 16,
+  }));
+}
+
+/** 발자국 진하기 (0~1). age는 놓인 뒤 지난 시간 (ms). 금방 켜지고 천천히 사라진다 */
+export function crumbAlpha(age: number): number {
+  'worklet';
+  if (age <= 0 || age >= CRUMB_LIFE_MS) return 0;
+  return Math.min(1, age / 120) * (1 - age / CRUMB_LIFE_MS) ** 1.3;
+}
+
+/** 눈 깜빡임. 4.2초마다 한 번, 두 번에 한 번은 연달아 두 번. 1은 뜬 눈, 0은 감은 눈 */
+export function eyeOpen(sec: number): number {
+  'worklet';
+  const round = Math.floor(sec / 4.2);
+  const s = sec - round * 4.2;
+  const lid = (at: number) => {
+    const d = Math.abs(s - at);
+    return d >= 0.13 ? 1 : Math.max(0, (d - 0.05) / 0.08);
+  };
+  return round % 2 === 1 ? Math.min(lid(2.6), lid(2.95)) : lid(2.6);
 }
 
 /**
