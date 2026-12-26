@@ -21,9 +21,11 @@ import {
   turnOnDailyReminder,
 } from '../src/notifications/notifications';
 import { toDateKey } from '../src/rules/date';
+import { REOPEN_AWAY_MS } from '../src/rules/entry';
 import { glowLevel, growthStage } from '../src/rules/growth';
 import { homeMessage, homeNextStageText } from '../src/rules/home';
 import { hasLightOn, lightCount } from '../src/rules/light';
+import { HOME_LINES, pickHomeLine } from '../src/rules/lines';
 import {
   LATER_NO_PROMISE,
   laterAfterAsk,
@@ -69,6 +71,8 @@ type HomeState =
       lights: number;
       litToday: boolean;
       firstRun: boolean;
+      /** 반딧불이 대사 (D-040) */
+      line: string;
       reminder: ReminderView;
       /** 알림 권한. 읽지 못했으면 null */
       permission: NotificationPermission | null;
@@ -133,6 +137,10 @@ export default function HomeScreen() {
   // 늦게 끝난 옛 읽기가 새 결과를 덮지 않도록 가장 나중에 시작한 읽기만 화면에 반영한다
   const loadSeq = useRef(0);
 
+  // 이번에 홈에서 고른 대사 (D-040). 권한 팝업 등으로 다시 읽어도 보던 대사가 바뀌지 않게 기억한다.
+  // 홈에 새로 들어오거나 30초 넘게 나갔다 돌아오면 비워서 새로 고른다 (app_open과 같은 기준, D-033)
+  const shownLine = useRef<{ litToday: boolean; text: string } | null>(null);
+
   // 산책 화면으로 넘어가는 중인지. S2에서 권한 팝업이 닫히면 앱이 앞으로 돌아온 것으로 보여 홈이 다시 읽는데,
   // 그때 거부 배너를 "보여 줌"으로 저장하면 곧바로 산책 화면으로 넘어가 배너를 한 번도 못 본다.
   // 넘어가는 동안에는 홈을 다시 읽지 않고, 배너는 산책을 마치고 돌아온 홈에서 보여 준다
@@ -144,6 +152,7 @@ export default function HomeScreen() {
     useCallback(() => {
       // 화면을 벗어난 뒤 읽기가 끝나면 setHome을 부르지 않는다
       let active = true;
+      shownLine.current = null;
 
       const load = async () => {
         const seq = ++loadSeq.current;
@@ -184,11 +193,22 @@ export default function HomeScreen() {
           }
 
           const firstRun = !data.seen.intro;
+          const litToday = hasLightOn(data.lightDates, toDateKey(new Date()));
+          // 빛을 모으기 전과 뒤는 대사 풀이 다르므로 바뀌면 새로 고른다
+          if (shownLine.current?.litToday !== litToday) {
+            const picked = pickHomeLine(litToday, firstRun, data.lastLines.home);
+            shownLine.current = { litToday, text: picked.text };
+            // 저장에 실패해도 다음에 같은 대사가 한 번 더 나올 수 있을 뿐이다
+            updateAppData((d) => ({ ...d, lastLines: { ...d.lastLines, home: picked.id } })).catch(
+              () => {},
+            );
+          }
           setHome({
             status: 'ready',
             lights: lightCount(data.lightDates),
-            litToday: hasLightOn(data.lightDates, toDateKey(new Date())),
+            litToday,
             firstRun,
+            line: shownLine.current.text,
             reminder: data.reminder,
             permission,
           });
@@ -219,8 +239,17 @@ export default function HomeScreen() {
         load();
       };
       // useFocusEffect는 다른 화면에서 돌아올 때만 돈다. 앱이 앞으로 돌아오는 것은 AppState로 안다
+      let backgroundAt: number | null = null;
       const subscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') load();
+        if (state === 'background') {
+          backgroundAt ??= Date.now();
+        } else if (state === 'active') {
+          if (backgroundAt !== null && Date.now() - backgroundAt >= REOPEN_AWAY_MS) {
+            shownLine.current = null;
+          }
+          backgroundAt = null;
+          load();
+        }
       });
 
       return () => {
@@ -238,9 +267,9 @@ export default function HomeScreen() {
   const lights = home.status === 'ready' ? home.lights : 0;
   const message =
     home.status === 'ready'
-      ? homeMessage(home.litToday, home.firstRun)
+      ? homeMessage(home.litToday, home.firstRun, home.line)
       : home.status === 'failed'
-        ? homeMessage(false, false)
+        ? homeMessage(false, false, HOME_LINES[0].text)
         : null;
 
   // 홈의 버튼과 시트 버튼이 함께 쓰는 잠금. 하나를 처리하는 동안 다른 버튼은 받지 않는다.

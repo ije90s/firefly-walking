@@ -12,15 +12,15 @@ export type HomeMessage = {
 };
 
 /**
- * 홈 대사.
- * - 오늘 이미 빛을 모았으면 "오늘 충분히 빛났어요." (산책 버튼은 그대로 둔다)
- * - 그 밖에는 기본 대사 "10분만 같이 걸을래요?"
+ * 홈에 보여 줄 글.
+ * - 오늘 이미 빛을 모았으면 "그래도 또 나가볼까요?"를 붙인다 (산책 버튼은 그대로 둔다)
  * - 첫 실행이면 자기소개를 함께 보여 준다
+ * @param line lines.ts의 pickHomeLine으로 고른 대사 (D-040)
  */
-export function homeMessage(litToday: boolean, firstRun: boolean): HomeMessage {
+export function homeMessage(litToday: boolean, firstRun: boolean, line: string): HomeMessage {
   return {
     intro: firstRun ? '안녕하세요, 저는 밖에 나가야 빛이 나는 반딧불이예요.' : null,
-    line: litToday ? '오늘 충분히 빛났어요.' : '10분만 같이 걸을래요?',
+    line,
     sub: litToday ? '그래도 또 나가볼까요?' : null,
   };
 }

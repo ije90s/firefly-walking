@@ -57,6 +57,19 @@ export type SeenFlags = {
   exactAlarm: boolean;
 };
 
+/**
+ * 마지막으로 보여 준 대사 ID (D-040). 앱을 껐다 켜도 같은 대사가 연달아 나오지 않게 한다.
+ * 이 항목이 없던 데이터는 null로 읽는다
+ */
+export type LastLines = {
+  /** S1 홈 */
+  home: string | null;
+  /** [나중에] 다시 알림 */
+  later: string | null;
+  /** S4에서 답한 뒤 */
+  answer: string | null;
+};
+
 export type AppData = {
   version: typeof APP_DATA_VERSION;
   /** 빛을 받은 날 목록 (YYYY-MM-DD). 누적 빛 = 개수. 지우지 않는다 (D-002) */
@@ -73,6 +86,7 @@ export type AppData = {
    */
   notificationAsked: boolean;
   seen: SeenFlags;
+  lastLines: LastLines;
 };
 
 /** 처음 설치했을 때의 값. 리마인드 기본 시각은 12:30 (D-006) */
@@ -92,6 +106,7 @@ export function createDefaultAppData(): AppData {
       permissionBanner: false,
       exactAlarm: false,
     },
+    lastLines: { home: null, later: null, answer: null },
   };
 }
 
@@ -164,6 +179,7 @@ export function parseAppData(raw: string | null): AppData {
 
   const reminder = isRecord(parsed.reminder) ? parsed.reminder : {};
   const seen = isRecord(parsed.seen) ? parsed.seen : {};
+  const lastLines = isRecord(parsed.lastLines) ? parsed.lastLines : {};
   const lightDates = Array.isArray(parsed.lightDates) ? parsed.lightDates.filter(isDateKey) : [];
 
   return {
@@ -187,6 +203,11 @@ export function parseAppData(raw: string | null): AppData {
       reminderTip: booleanOr(seen.reminderTip, false),
       permissionBanner: booleanOr(seen.permissionBanner, false),
       exactAlarm: booleanOr(seen.exactAlarm, false),
+    },
+    lastLines: {
+      home: stringOrNull(lastLines.home),
+      later: stringOrNull(lastLines.later),
+      answer: stringOrNull(lastLines.answer),
     },
   };
 }

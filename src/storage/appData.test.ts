@@ -29,6 +29,7 @@ describe('parseAppData', () => {
       laterNotificationId: 'l1',
       notificationAsked: true,
       seen: { intro: true, startSheet: true, reminderTip: false, permissionBanner: true, exactAlarm: true },
+      lastLines: { home: 'H3', later: 'T1', answer: null },
     };
     expect(parseAppData(JSON.stringify(saved))).toEqual(saved);
   });
@@ -42,6 +43,13 @@ describe('parseAppData', () => {
     const data = parseAppData(JSON.stringify(before));
     expect(data.lightDates).toEqual(['2026-12-21']);
     expect(data.seen).toEqual({ ...before.seen, exactAlarm: false });
+  });
+
+  it('lastLines가 없던 데이터(D-040 이전)는 다른 기록을 그대로 두고 null로 읽는다', () => {
+    const { lastLines, ...before } = { ...createDefaultAppData(), lightDates: ['2026-12-21'] };
+    const data = parseAppData(JSON.stringify(before));
+    expect(data).toEqual({ ...before, lastLines });
+    expect(data.lastLines).toEqual({ home: null, later: null, answer: null });
   });
 
   it('빛 받은 날: 날짜가 아닌 값은 버리고 같은 날짜는 하나만 남긴다', () => {
@@ -86,6 +94,7 @@ describe('parseAppData', () => {
       version: APP_DATA_VERSION,
       notificationAsked: false,
       seen: { ...v1.seen, exactAlarm: false },
+      lastLines: { home: null, later: null, answer: null },
     });
   });
 
