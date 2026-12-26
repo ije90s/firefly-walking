@@ -3,12 +3,14 @@ import * as Linking from 'expo-linking';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { logEvent } from '../src/analytics/analytics';
 import { Button } from '../src/components/Button';
 import { Firefly } from '../src/components/Firefly';
 import { Sheet } from '../src/components/Sheet';
+import { type Lamp, StreamBackground, useGround } from '../src/components/StreamBackground';
 import {
   cancelLater,
   cancelNotification,
@@ -112,6 +114,9 @@ function markSeen(flags: Partial<SeenFlags>) {
 // 아직 없는 것 (2주 차): 반딧불이 터치 반응
 export default function HomeScreen() {
   const [home, setHome] = useState<HomeState>({ status: 'loading' });
+  // 물가 배경에 비칠 반딧불이 빛 (D-042)
+  const lamp = useSharedValue<Lamp>({ x: 0, y: 0, light: 0 });
+  const { groundY, onTextLayout } = useGround();
   // 닫힐 때 내려가는 동안 글이 바뀌지 않도록 내용은 남겨 두고 열림만 끈다
   const [sheet, setSheet] = useState<HomeSheet>(EMPTY_SHEET);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -531,6 +536,9 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {home.status !== 'loading' && groundY !== null && (
+        <StreamBackground groundY={groundY} lamp={lamp} />
+      )}
       <View style={styles.stats}>
         {home.status === 'ready' && (
           <>
@@ -586,11 +594,12 @@ export default function HomeScreen() {
             stage={growthStage(lights)}
             glow={glowLevel(lights)}
             onTap={() => logEvent('firefly_tap', { screen: 'home' })}
+            lamp={lamp}
           />
         )}
       </View>
 
-      <View>
+      <View onLayout={onTextLayout}>
         <Text style={styles.speaker}>반딧불이</Text>
         {message?.intro && <Text style={styles.intro}>{message.intro}</Text>}
         <Text style={styles.line}>{message?.line ?? ''}</Text>
@@ -618,6 +627,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: colors.ground,
     paddingHorizontal: 24,
     paddingTop: 16,
     paddingBottom: 24,

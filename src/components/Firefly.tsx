@@ -17,6 +17,7 @@ import Animated, {
   Easing,
   ReduceMotion,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
@@ -51,6 +52,7 @@ import {
 } from '../rules/lightDrop';
 import { lightRgb, rgba } from '../theme';
 import { drawGlowDot, FireflyEffects, useBrush } from './FireflyEffects';
+import type { Lamp } from './StreamBackground';
 import { ANTENNAE, CHEEKS, EYE_Y, EYES, fireflyPaths, stageMotes, TAIL, WING_ROOT } from './fireflyShape';
 
 export type FireflyProps = {
@@ -75,6 +77,8 @@ export type FireflyProps = {
     /** absorb를 이만큼 뒤에 시작한다 (ms). 빛 방울이 날아오는 시간 */
     delayMs?: number;
   } | null;
+  /** 넘기면 지금 꽁무니 빛의 자리와 밝기를 계속 적어 준다. 배경이 물과 풀에 비출 때 쓴다 (D-042) */
+  lamp?: SharedValue<Lamp>;
 };
 
 export type ScreenReaction = FireflyReaction | 'absorb';
@@ -131,7 +135,7 @@ function mix(from: Rgb, to: Rgb, k: number): string {
  * 화면이 차지하는 칸은 몸 크기의 3배다. 이 칸 전체가 터치 영역이다 (그림보다 넉넉하게).
  * 후광은 그 칸보다 넓게 그린다. 큰 비행은 칸 밖으로 날아갔다가 돌아온다.
  */
-export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: FireflyProps) {
+export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp }: FireflyProps) {
   const u = baseSize;
   const box = u * 3;
   const canvasSize = u * CANVAS_SCALE;
@@ -302,6 +306,21 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   });
   const light = useDerivedValue(() => lit.value * flash.value);
 
+  // 배경에 비출 빛
+  const home = useSharedValue({ x: screenW / 2, y: 0 });
+  const onFrameLayout = () => {
+    if (!lamp) return;
+    frameRef.current?.measureInWindow((x, y, w, h) => home.set({ x: x + w / 2, y: y + h / 2 }));
+  };
+  useAnimatedReaction(
+    () => ({
+      x: home.get().x + (reduceMotion ? 0 : fly.value.x) + (BODY_SHIFT + TAIL.x * fly.value.face) * u,
+      y: home.get().y + (reduceMotion ? 0 : fly.value.y) + TAIL.y * u,
+      light: lit.value * Math.min(1.5, flash.value),
+    }),
+    (now) => lamp?.set(now),
+  );
+
   // 몸 좌표(fireflyShape.ts)를 그림판 좌표로
   const x0 = canvasSize / 2 + BODY_SHIFT * u;
   const y0 = canvasSize / 2;
@@ -364,7 +383,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction }: Firefly
   const tipGlow = useDerivedValue(() => [rgba(lightRgb, 0.45 * tipLight.value), rgba(lightRgb, 0)]);
 
   return (
-    <View ref={frameRef} collapsable={false} style={{ width: box, height: box }}>
+    <View ref={frameRef} collapsable={false} onLayout={onFrameLayout} style={{ width: box, height: box }}>
       {/* 효과는 반딧불이 뒤에. 칸에 붙어 있어 반딧불이가 날아가도 제자리에 남는다. 반응이 없는 화면(S5)에는 두지 않는다 */}
       {(onTap || reaction !== undefined) && !reduceMotion && (
         <FireflyEffects

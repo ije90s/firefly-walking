@@ -15,6 +15,7 @@ import { Button } from '../src/components/Button';
 import { Firefly, fireflyTail } from '../src/components/Firefly';
 import { LightDropTail } from '../src/components/FireflyEffects';
 import { LightDrop } from '../src/components/LightDrop';
+import { type Lamp, StreamBackground, useGround } from '../src/components/StreamBackground';
 import { isDateKey, toDateKey } from '../src/rules/date';
 import { answerReaction } from '../src/rules/fireflyReaction';
 import { glowLevel, growthStage } from '../src/rules/growth';
@@ -75,6 +76,10 @@ export default function ResultScreen() {
   const [absorbDone, setAbsorbDone] = useState(false);
   const flight = useSharedValue(0);
   const dropOpacity = useSharedValue(1);
+
+  // 물가 배경에 비칠 반딧불이 빛 (D-042)
+  const lamp = useSharedValue<Lamp>({ x: 0, y: 0, light: 0 });
+  const { groundY, onTextLayout } = useGround();
 
   // 3분 이상이면 저장된 질문(pendingFeedback)을 쓴다. 앱을 껐다 켜서 홈에서 왔을 때도 같다.
   // 3분 미만은 질문을 저장하지 않으므로 S3가 넘긴 값을 쓴다.
@@ -213,6 +218,7 @@ export default function ResultScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {groundY !== null && <StreamBackground groundY={groundY} lamp={lamp} />}
       <View style={styles.top}>
         <Firefly
           stage={growthStage(lights)}
@@ -228,6 +234,7 @@ export default function ResultScreen() {
                 }
               : null
           }
+          lamp={lamp}
         />
         {/* 방울은 누를 일이 없다. 투명해진 뒤에도 반딧불이 꼬리 쪽 터치를 가로채지 않게 */}
         {showDrop ? (
@@ -250,7 +257,9 @@ export default function ResultScreen() {
 
       <View style={styles.spacer} />
 
-      <Text style={styles.speaker}>반딧불이</Text>
+      <Text style={styles.speaker} onLayout={onTextLayout}>
+        반딧불이
+      </Text>
       <Text style={styles.line}>{text.line}</Text>
       <Text style={styles.sub}>{text.sub}</Text>
 
@@ -294,6 +303,7 @@ function fromParams(params: Params): { minutes: number; completed: boolean; star
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: colors.ground,
     paddingHorizontal: 24,
     paddingTop: 24,
     paddingBottom: 24,

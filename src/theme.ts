@@ -1,6 +1,9 @@
 // 화면 명세 "공통 규칙"의 색 (D-011). 이름이 없는 색은 design/prototype.html의 CSS 변수를 따른다.
 export const colors = {
   background: '#101830',
+  /** 물가 배경의 땅 (홈·결과 화면의 대사와 버튼 뒤, D-042)과 그 투명한 색 */
+  ground: 'rgb(12, 19, 40)',
+  groundClear: 'rgba(12, 19, 40, 0)',
   light: '#D8F26A',
   /** 빛 색 버튼 위 글자 (prototype --glow-ink) */
   lightInk: '#1A2204',
