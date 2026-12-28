@@ -44,7 +44,7 @@ export function setupNotifications(): void {
     handleNotification: async () => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      // Android는 소리를 끄면 위쪽 배너도 뜨지 않는다
+      // Android는 소리를 끄면 위쪽 배너도 뜨지 않고, 완료 알림의 진동도 울리지 않는다 (D-043)
       shouldPlaySound: true,
       shouldSetBadge: false,
     }),
