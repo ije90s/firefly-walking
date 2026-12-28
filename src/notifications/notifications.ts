@@ -25,6 +25,15 @@ import { loadAppData, updateAppData } from '../storage/storage';
 const CHANNEL_ID = 'firefly';
 
 /**
+ * 10분 완료 알림만 쓰는 채널 (D-043). 진동은 알림이 아니라 채널에 정해지므로 따로 둔다.
+ * 한번 만든 채널의 진동은 앱이 바꿀 수 없다. 진동을 바꾸려면 새 ID로 채널을 만들어야 한다.
+ */
+const COMPLETION_CHANNEL_ID = 'completion';
+
+/** 쉬고 울리는 시간을 번갈아 적는다 (밀리초). 바로 짧게 두 번 */
+const COMPLETION_VIBRATION = [0, 200, 150, 200];
+
+/**
  * 앱이 켜질 때 한 번 부른다.
  * - 앱을 보고 있을 때 온 알림도 위쪽에 띄운다 (기본은 앱이 앞에 있으면 띄우지 않음)
  * - 알림 채널을 만든다. Android 13 이상은 채널이 하나도 없으면 권한 팝업이 뜨지 않는다
@@ -40,7 +49,7 @@ export function setupNotifications(): void {
       shouldSetBadge: false,
     }),
   });
-  ensureChannel().catch(() => {});
+  ensureChannels().catch(() => {});
   restoreDailyReminder().catch(() => {});
 }
 
@@ -60,11 +69,18 @@ async function restoreDailyReminder(): Promise<void> {
   }
 }
 
-function ensureChannel(): Promise<unknown> {
-  return Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: '반딧불이',
-    importance: AndroidImportance.DEFAULT,
-  });
+function ensureChannels(): Promise<unknown> {
+  return Promise.all([
+    Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+      name: '반딧불이',
+      importance: AndroidImportance.DEFAULT,
+    }),
+    Notifications.setNotificationChannelAsync(COMPLETION_CHANNEL_ID, {
+      name: '10분 완료',
+      importance: AndroidImportance.DEFAULT,
+      vibrationPattern: COMPLETION_VIBRATION,
+    }),
+  ]);
 }
 
 /** 지금 알림 권한 상태와 안내 여부 (D-021, D-031, D-032). 허용 여부는 매번 실제 권한을 확인한다 */
@@ -86,7 +102,7 @@ export async function getNotificationStatus(): Promise<NotificationStatus> {
  * 허용됐으면 매일 리마인드를 켠다 (D-020).
  */
 export async function requestNotificationPermission(): Promise<boolean> {
-  await ensureChannel();
+  await ensureChannels();
   await updateAppData((data) => ({ ...data, notificationAsked: true }));
   // 이미 켜져 있으면 팝업이 뜨지 않는다. permission_result는 팝업에서 고른 결과만 센다
   const before = await Notifications.getPermissionsAsync().catch(() => null);
@@ -124,7 +140,11 @@ function scheduleOnce(
     content: { title: NOTIFICATION_TITLE, body, data: { kind } },
     // "알람 및 리마인더"가 켜져 있으면 정확한 시각, 꺼져 있으면 대략 그 시각으로 예약된다 (D-039, PRD §8).
     // 꺼져 있으면 화면이 꺼진 동안 크게 늦을 수 있다
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_ID },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: at,
+      channelId: kind === 'completion' ? COMPLETION_CHANNEL_ID : CHANNEL_ID,
+    },
   });
 }
 
