@@ -80,6 +80,11 @@ export default function ResultScreen() {
   // 물가 배경에 비칠 반딧불이 빛 (D-042)
   const lamp = useSharedValue<Lamp>({ x: 0, y: 0, light: 0 });
   const { groundY, onTextLayout } = useGround();
+  // 반딧불이와 방울은 화면 위와 대사 사이의 가운데에 둔다 (D-044).
+  // 답한 뒤 버튼이 줄어 대사가 내려가도 움직이지 않게, 움직이지 않는 땅(groundY)을 기준으로 잰다
+  const [topY, setTopY] = useState<number | null>(null);
+  const topSpace =
+    groundY === null || topY === null ? null : Math.max(0, (groundY - topY - FIGURE_HEIGHT) / 2);
 
   // 3분 이상이면 저장된 질문(pendingFeedback)을 쓴다. 앱을 껐다 켜서 홈에서 왔을 때도 같다.
   // 3분 미만은 질문을 저장하지 않으므로 S3가 넘긴 값을 쓴다.
@@ -219,7 +224,10 @@ export default function ResultScreen() {
   return (
     <SafeAreaView style={styles.container}>
       {groundY !== null && <StreamBackground groundY={groundY} lamp={lamp} />}
-      <View style={styles.top}>
+      <View
+        style={[styles.top, topSpace === null ? styles.topCenter : { paddingTop: topSpace }]}
+        onLayout={(e) => setTopY(e.nativeEvent.layout.y)}
+      >
         <Firefly
           stage={growthStage(lights)}
           glow={glowLevel(lights)}
@@ -255,8 +263,6 @@ export default function ResultScreen() {
         )}
       </View>
 
-      <View style={styles.spacer} />
-
       <Text style={styles.speaker} onLayout={onTextLayout}>
         반딧불이
       </Text>
@@ -291,6 +297,9 @@ const DROP_OFFSET = -8;
 const TAIL = fireflyTail();
 const TO_TAIL = { x: TAIL.x, y: TAIL.y - (TAIL.box / 2 + DROP_OFFSET + DROP_SIZE / 2) };
 
+/** 반딧불이 칸과 방울을 합친 높이 (dp) */
+const FIGURE_HEIGHT = TAIL.box + DROP_OFFSET + DROP_SIZE;
+
 /** S3가 넘긴 값. 3분 미만이거나, S3에서 질문 저장에 실패했을 때 쓴다 */
 function fromParams(params: Params): { minutes: number; completed: boolean; startDate: string } | null {
   const minutes = Number(params.minutes);
@@ -309,16 +318,18 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   top: {
+    flexGrow: 1,
     alignItems: 'center',
+  },
+  // 자리를 재기 전 첫 화면. 잰 뒤의 자리와 같아서 튀어 보이지 않는다
+  topCenter: {
+    justifyContent: 'center',
   },
   // 크기를 정해 둔다. 방울이 없어도 같은 자리를 비우고, 방울 뒤 빛 꼬리가 이 칸 가운데를 기준으로 놓인다
   drop: {
     marginTop: DROP_OFFSET,
     width: DROP_SIZE * 0.72,
     height: DROP_SIZE,
-  },
-  spacer: {
-    flex: 1,
   },
   speaker: {
     color: colors.muted,
