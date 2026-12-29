@@ -36,6 +36,7 @@ import {
   type FireflyReaction,
   flyCrumbs,
   flyMotion,
+  flyRoomDown,
   INITIAL_TAP_STATE,
   tapReaction,
   WIGGLE_MS,
@@ -79,13 +80,16 @@ export type FireflyProps = {
   } | null;
   /** 넘기면 지금 꽁무니 빛의 자리와 밝기를 계속 적어 준다. 배경이 물과 풀에 비출 때 쓴다 (D-042) */
   lamp?: SharedValue<Lamp>;
+  /** 대사가 시작하는 높이 (useGround). 넘기면 큰 비행이 대사를 가리지 않는다 (D-041) */
+  groundY?: number | null;
 };
 
 export type ScreenReaction = FireflyReaction | 'absorb';
 
-/** 큰 비행: 화면 위쪽 14% 지점까지 올라가고, 52% 지점(대사 바로 위)까지 내려온다 */
+/** 큰 비행: 화면 위쪽 14% 지점까지 올라간다. 아래는 대사 바로 위까지 (flyRoomDown) */
 const FLY_TOP = 0.14;
-const FLY_BOTTOM = 0.52;
+/** 위아래로 떠 있는 움직임의 폭 (dp) */
+const BOB = 4;
 
 /**
  * 반응의 진행은 일정한 빠르기로 간다.
@@ -135,7 +139,7 @@ function mix(from: Rgb, to: Rgb, k: number): string {
  * 화면이 차지하는 칸은 몸 크기의 3배다. 이 칸 전체가 터치 영역이다 (그림보다 넉넉하게).
  * 후광은 그 칸보다 넓게 그린다. 큰 비행은 칸 밖으로 날아갔다가 돌아온다.
  */
-export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp }: FireflyProps) {
+export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, groundY = null }: FireflyProps) {
   const u = baseSize;
   const box = u * 3;
   const canvasSize = u * CANVAS_SCALE;
@@ -234,7 +238,8 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp }: F
       frameRef.current?.measureInWindow((_x, y, _w, h) => {
         const center = y + h / 2;
         const up = center - screenH * FLY_TOP;
-        const down = screenH * FLY_BOTTOM - center;
+        // 몸 가운데에서 꽁무니 끝까지는 몸 크기보다 조금 짧다. 떠 있는 움직임만큼 더 비운다
+        const down = flyRoomDown(center, screenH, groundY, u + BOB);
         roomUp.set(up);
         roomDown.set(down);
         flyP.set(0);
@@ -243,7 +248,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp }: F
         leaveTrail(flyCrumbs(up, down, roomSide, tail));
       });
     },
-    [crumbs, trailMs, flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, u, reduceMotion, leaveTrail],
+    [crumbs, trailMs, flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, groundY, u, reduceMotion, leaveTrail],
   );
 
   const onPress = () => {
@@ -340,7 +345,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp }: F
 
   // 떠 있기 + 큰 비행 중 기울기와 보는 쪽
   const pose = useDerivedValue(() => [
-    { translateY: Math.sin(t.value * 1.4) * 4 },
+    { translateY: Math.sin(t.value * 1.4) * BOB },
     { rotate: reduceMotion ? 0 : (fly.value.tilt * Math.PI) / 180 },
     { scaleX: reduceMotion ? 1 : fly.value.face },
   ]);

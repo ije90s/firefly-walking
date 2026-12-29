@@ -1111,7 +1111,9 @@
 
     drawBg(ctx, W, H, t);
 
-    const target = POS[S.screen];
+    const target = [...POS[S.screen]];
+    // 결과 화면은 화면 위와 대사 사이의 가운데 (D-044)
+    if (S.screen === "S4") { const g4 = groundY(r.top); if (g4 !== null) target[0] = (g4 / 2 - 24) / H; }
     const k = reduce ? 1 : 0.08;
     cur.y += (target[0] - cur.y) * k;
     cur.s += (target[1] - cur.s) * k;
@@ -1143,7 +1145,10 @@
     if (flyT0 && (S.screen === "S1" || S.screen === "S4")) {
       const p = (now - flyT0) / 1000 / FLY_SEC;
       if (p < 1) {
-        const m = flyMotion(p, y - H * 0.14, H * 0.52 - y, W / 2 - 62);
+        // 대사가 52%보다 위에 있으면 꽁무니가 닿기 전에 멈춘다
+        const gy = groundY(r.top);
+        const low = gy === null ? H * 0.52 : Math.min(H * 0.52, gy - (UNIT + 4) * s);
+        const m = flyMotion(p, y - H * 0.14, low - y, W / 2 - 62);
         if (!reduce) {
           x += m.x; y += m.y;
           pose = { face: m.face, tilt: m.tilt, fast: true };

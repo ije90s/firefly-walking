@@ -243,6 +243,7 @@ export default function ResultScreen() {
               : null
           }
           lamp={lamp}
+          groundY={groundY}
         />
         {/* 방울은 누를 일이 없다. 투명해진 뒤에도 반딧불이 꼬리 쪽 터치를 가로채지 않게 */}
         {showDrop ? (

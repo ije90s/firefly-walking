@@ -64,12 +64,32 @@ export function answerReaction(answer: FeedbackAnswer, granted: boolean): Firefl
 /** 큰 비행에서 좌우 화면 끝에 남기는 자리 (dp). 반딧불이 몸이 잘리지 않게 */
 export const FLY_SIDE_MARGIN = 62;
 
+/** 큰 비행에서 반딧불이 가운데가 내려올 수 있는 가장 낮은 곳 (화면 높이 비율) */
+const FLY_BOTTOM = 0.52;
+
+/**
+ * 큰 비행에서 아래로 갈 수 있는 거리 (dp). 화면 높이 52% 지점까지 가되,
+ * 대사가 그보다 위에 있으면(버튼이 많은 S4, 짧은 화면) 꽁무니가 대사에 닿기 전에 멈춘다 (D-041).
+ * @param center 쉬는 반딧불이 가운데의 높이
+ * @param groundY 대사가 시작하는 높이. 모르면 null
+ * @param bodyBelow 반딧불이 가운데에서 꽁무니 끝까지
+ */
+export function flyRoomDown(
+  center: number,
+  screenHeight: number,
+  groundY: number | null,
+  bodyBelow: number,
+): number {
+  const lowest = screenHeight * FLY_BOTTOM;
+  return (groundY === null ? lowest : Math.min(lowest, groundY - bodyBelow)) - center;
+}
+
 /**
  * 큰 비행 중 위치와 모습. 옆으로 누운 8자처럼
  * 왼쪽 위 → 왼쪽 아래 → 오른쪽 위 → 오른쪽 아래를 지나 제자리로 온다 (D-041).
  * @param p 진행 (0~1)
  * @param roomUp 위로 갈 수 있는 거리 (dp). 반딧불이 가운데에서 화면 높이 14% 지점까지
- * @param roomDown 아래로 갈 수 있는 거리 (dp). 화면 높이 52% 지점(대사 바로 위)까지
+ * @param roomDown 아래로 갈 수 있는 거리 (dp). flyRoomDown으로 구한다
  * @param roomSide 왼쪽·오른쪽으로 갈 수 있는 거리 (dp)
  * @returns face는 보는 쪽 (1 왼쪽, -1 오른쪽. 방향을 돌릴 때 잠깐 좁아진다), tilt는 기울기 (도)
  */
