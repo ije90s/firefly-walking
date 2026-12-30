@@ -7,6 +7,7 @@ import {
   FLY_MS,
   flyCrumbs,
   flyMotion,
+  flyRoomDown,
   INITIAL_TAP_STATE,
   QUIET_MS,
   tapReaction,
@@ -156,5 +157,17 @@ describe('wiggleMotion', () => {
       expect(Math.abs(wiggleMotion(p, 2).x)).toBeLessThanOrEqual(8);
     }
     expect(wiggleMotion(0.5, 2).flash).toBeCloseTo(1.6);
+  });
+});
+
+describe('flyRoomDown (D-041)', () => {
+  it('대사가 충분히 아래에 있으면 화면 높이 52%까지 간다', () => {
+    expect(flyRoomDown(300, 1000, 800, 50)).toBeCloseTo(220);
+  });
+  it('대사 위치를 모르면 화면 높이 52%까지 간다', () => {
+    expect(flyRoomDown(300, 1000, null, 50)).toBeCloseTo(220);
+  });
+  it('대사가 위에 있으면 꽁무니가 대사에 닿기 전에 멈춘다', () => {
+    expect(flyRoomDown(200, 1000, 400, 50)).toBe(150);
   });
 });

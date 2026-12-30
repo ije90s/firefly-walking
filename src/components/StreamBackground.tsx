@@ -16,8 +16,10 @@ import { type LayoutChangeEvent, StyleSheet, useWindowDimensions } from 'react-n
 import Animated, {
   FadeIn,
   type SharedValue,
+  useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
+  useSharedValue,
 } from 'react-native-reanimated';
 
 import { colors, lightRgb, rgba } from '../theme';
@@ -31,9 +33,14 @@ const STRIP_H = 220;
 /**
  * 대사 윗부분의 자리를 재서 배경의 땅 높이를 정한다. 대사는 늘 땅 아래에 놓인다.
  * 대사 줄 수나 버튼 수가 바뀌어도 배경이 오르내리지 않게, 가장 높았던 자리를 계속 쓴다.
- * 화면 분할처럼 창 크기가 바뀌면 새로 잰다
+ * 화면 분할처럼 창 크기가 바뀌면 새로 잰다.
+ * groundFresh는 지금 창 크기에서 잰 값인지. 이 값으로 자리를 고정하는 화면은 false면 고정을 풀어야 다시 재진다
  */
-export function useGround(): { groundY: number | null; onTextLayout: (e: LayoutChangeEvent) => void } {
+export function useGround(): {
+  groundY: number | null;
+  groundFresh: boolean;
+  onTextLayout: (e: LayoutChangeEvent) => void;
+} {
   const { height } = useWindowDimensions();
   const [ground, setGround] = useState<{ y: number; height: number } | null>(null);
   const onTextLayout = useCallback(
@@ -45,7 +52,7 @@ export function useGround(): { groundY: number | null; onTextLayout: (e: LayoutC
     },
     [height],
   );
-  return { groundY: ground?.y ?? null, onTextLayout };
+  return { groundY: ground?.y ?? null, groundFresh: ground?.height === height, onTextLayout };
 }
 
 /**
@@ -53,21 +60,36 @@ export function useGround(): { groundY: number | null; onTextLayout: (e: LayoutC
  * 하늘, 별, 언덕, 개울은 한 번만 그리고, 물결과 풀은 아래쪽 띠에서 움직인다.
  * 반딧불이가 밝을수록 물과 풀에 빛이 비치고, 날아가면 비친 빛도 따라간다.
  * "애니메이션 줄이기"가 켜져 있으면 물결과 풀은 멈추고 비친 빛의 밝기만 바뀐다
+ * drop은 땅을 groundY에서 얼마나 내려 그릴지 (dp). 결과 화면에서 답한 뒤 대사를 따라 내려올 때 쓴다 (D-046).
+ * 별은 제자리에 있고 언덕, 개울, 풀만 내려온다
  */
-export function StreamBackground({ groundY, lamp }: { groundY: number; lamp: SharedValue<Lamp> }) {
-  const { width } = useWindowDimensions();
+export function StreamBackground({
+  groundY,
+  lamp,
+  drop,
+}: {
+  groundY: number;
+  lamp: SharedValue<Lamp>;
+  drop?: SharedValue<number>;
+}) {
+  const { width, height } = useWindowDimensions();
   const scene = useMemo(() => scenery(width, groundY), [width, groundY]);
+  const still = useSharedValue(0);
+  const shift = drop ?? still;
+  const skyH = useDerivedValue(() => groundY + shift.get());
+  const skyEnd = useDerivedValue(() => vec(0, groundY + shift.get()));
+  const land = useDerivedValue(() => [{ translateY: shift.get() }]);
   return (
     <Animated.View
       entering={FadeIn.duration(500)}
       pointerEvents="none"
-      style={[styles.back, { height: groundY }]}
+      style={[styles.back, { height: drop ? height : groundY }]}
     >
       <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Rect x={0} y={0} width={width} height={groundY}>
+        <Rect x={0} y={0} width={width} height={skyH}>
           <LinearGradient
             start={vec(0, 0)}
-            end={vec(0, groundY)}
+            end={skyEnd}
             colors={['rgb(12, 18, 40)', 'rgb(20, 31, 64)', 'rgb(16, 24, 48)']}
             positions={[0, 0.78, 1]}
           />
@@ -75,25 +97,37 @@ export function StreamBackground({ groundY, lamp }: { groundY: number; lamp: Sha
         {scene.stars.map((star, i) => (
           <Circle key={i} cx={star.x} cy={star.y} r={star.r} color={`rgba(200, 212, 245, ${star.alpha})`} />
         ))}
-        <Path path={scene.farHill} color="rgb(17, 27, 57)" />
-        <Path path={scene.nearHill} color="rgb(14, 22, 47)" />
-        {/* 개울 */}
-        <Rect x={0} y={groundY - 90} width={width} height={40}>
-          <LinearGradient
-            start={vec(0, groundY - 90)}
-            end={vec(0, groundY - 50)}
-            colors={['rgba(30, 46, 86, 0.9)', 'rgba(16, 24, 48, 0)']}
-          />
-        </Rect>
-        <Path path={scene.bank} color={colors.ground} />
+        <Group transform={land}>
+          <Path path={scene.farHill} color="rgb(17, 27, 57)" />
+          <Path path={scene.nearHill} color="rgb(14, 22, 47)" />
+          {/* 개울 */}
+          <Rect x={0} y={groundY - 90} width={width} height={40}>
+            <LinearGradient
+              start={vec(0, groundY - 90)}
+              end={vec(0, groundY - 50)}
+              colors={['rgba(30, 46, 86, 0.9)', 'rgba(16, 24, 48, 0)']}
+            />
+          </Rect>
+          <Path path={scene.bank} color={colors.ground} />
+        </Group>
       </Canvas>
-      <WaterAndGrass width={width} top={groundY - STRIP_H} lamp={lamp} />
+      <WaterAndGrass width={width} top={groundY - STRIP_H} shift={shift} lamp={lamp} />
     </Animated.View>
   );
 }
 
-/** 계속 움직이는 부분. 좌표는 띠의 왼쪽 위가 (0, 0)이고, top은 화면에서 띠가 시작하는 높이 */
-function WaterAndGrass({ width, top, lamp }: { width: number; top: number; lamp: SharedValue<Lamp> }) {
+/** 계속 움직이는 부분. 좌표는 띠의 왼쪽 위가 (0, 0)이고, top은 화면에서 띠가 시작하는 높이, shift는 거기서 내려온 거리 */
+function WaterAndGrass({
+  width,
+  top,
+  shift,
+  lamp,
+}: {
+  width: number;
+  top: number;
+  shift: SharedValue<number>;
+  lamp: SharedValue<Lamp>;
+}) {
   const reduceMotion = useReducedMotion();
   const clock = useClock();
   const t = useDerivedValue(() => (reduceMotion ? 0 : clock.value / 1000));
@@ -125,38 +159,41 @@ function WaterAndGrass({ width, top, lamp }: { width: number; top: number; lamp:
   });
 
   const tufts = useMemo(() => grass(width), [width]);
-  const lampAt = useDerivedValue(() => vec(lamp.get().x, lamp.get().y - top));
+  const lampAt = useDerivedValue(() => vec(lamp.get().x, lamp.get().y - top - shift.get()));
+  const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
   const lampR = useDerivedValue(() => 120 + 190 * light.value);
   const lampColors = useDerivedValue(() =>
     [0.62, 0.26, 0].map((alpha) => rgba(lightRgb, alpha * light.value)),
   );
 
   return (
-    <Canvas pointerEvents="none" style={[styles.strip, { top }]}>
-      <Picture picture={water} />
-      {tufts.map((path, i) => (
-        <Tuft key={i} t={t} phase={i * 1.4}>
-          <Path path={path}>
-            <LinearGradient
-              start={vec(0, STRIP_H - 174)}
-              end={vec(0, STRIP_H - 9)}
-              colors={['rgb(38, 56, 96)', 'rgb(17, 27, 54)']}
-            />
-          </Path>
-          <Path path={path}>
-            <RadialGradient c={lampAt} r={lampR} colors={lampColors} positions={[0, 0.5, 1]} />
-          </Path>
-        </Tuft>
-      ))}
-      {/* 땅과 이어지게 풀 아래쪽을 흐린다 */}
-      <Rect x={0} y={STRIP_H - 26} width={width} height={26}>
-        <LinearGradient
-          start={vec(0, STRIP_H - 26)}
-          end={vec(0, STRIP_H)}
-          colors={[colors.groundClear, colors.ground]}
-        />
-      </Rect>
-    </Canvas>
+    <Animated.View pointerEvents="none" style={[styles.strip, { top }, stripStyle]}>
+      <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Picture picture={water} />
+        {tufts.map((path, i) => (
+          <Tuft key={i} t={t} phase={i * 1.4}>
+            <Path path={path}>
+              <LinearGradient
+                start={vec(0, STRIP_H - 174)}
+                end={vec(0, STRIP_H - 9)}
+                colors={['rgb(38, 56, 96)', 'rgb(17, 27, 54)']}
+              />
+            </Path>
+            <Path path={path}>
+              <RadialGradient c={lampAt} r={lampR} colors={lampColors} positions={[0, 0.5, 1]} />
+            </Path>
+          </Tuft>
+        ))}
+        {/* 땅과 이어지게 풀 아래쪽을 흐린다 */}
+        <Rect x={0} y={STRIP_H - 26} width={width} height={26}>
+          <LinearGradient
+            start={vec(0, STRIP_H - 26)}
+            end={vec(0, STRIP_H)}
+            colors={[colors.groundClear, colors.ground]}
+          />
+        </Rect>
+      </Canvas>
+    </Animated.View>
   );
 }
 

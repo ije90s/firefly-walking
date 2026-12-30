@@ -626,6 +626,14 @@
   }
 
   // 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012)
+  // 답한 뒤 버튼이 줄면 대사가 아래로 천천히 내려오고, 물가와 반딧불이도 따라 내려온다 (D-046)
+  function settleS4(from) {
+    const d = $("#S4 .speaker").getBoundingClientRect().top - from;
+    if (reduce || d <= 0) return;
+    for (const el of [$("#S4 .speaker"), $("#rLine"), $("#rSub")])
+      el.animate([{ transform: `translateY(${-d}px)` }, { transform: "none" }], { duration: 900, easing: "ease-in-out" });
+  }
+
   function enterS4(mode, m) {
     hideOverlays();
     S.walk = null;
@@ -656,6 +664,7 @@
     const s4 = S.s4;
     if (!s4 || s4.answer) return;
     s4.answer = fb;
+    const speakerTop = $("#S4 .speaker").getBoundingClientRect().top;
     s4.t0 = performance.now();
     let delay = 500;
     if (fb === "notout") {
@@ -679,6 +688,7 @@
     $("#askWrap").hidden = true;
     $("#homeWrap").hidden = false;
     $("#rHome").textContent = s4.next === "S5" ? "계속" : "홈으로";
+    settleS4(speakerTop);
     reveal(delay);
     render();
   }
@@ -975,13 +985,15 @@
     }
     ctx.fillStyle = vert(G - 26, G, [[0, "rgba(12,19,40,0)"], [1, ground]]); ctx.fillRect(0, G - 26, W, 26);
   }
-  // 대사 윗부분의 높이. 답한 뒤 대사가 내려가도 배경은 그대로 두도록 화면에 들어온 뒤 가장 높았던 자리를 쓴다
+  // 대사 윗부분의 높이. 대사 자리가 바뀌어도 배경은 그대로 두도록 화면에 들어온 뒤 가장 높았던 자리를 쓴다.
+  // 결과 화면에서 답한 뒤에는 대사를 따라 내려온다 (D-046)
   let groundAt = { screen: null, y: 0 };
   function groundY(top) {
     const el = [...document.querySelectorAll("#phone .speaker")].find((e) => e.offsetParent && !e.closest(".scrim"));
     if (!el) return groundAt.screen === S.screen ? groundAt.y : null;
     const y = el.getBoundingClientRect().top - top;
-    groundAt = groundAt.screen === S.screen ? { screen: S.screen, y: Math.min(groundAt.y, y) } : { screen: S.screen, y };
+    const follow = S.screen === "S4" && S.s4 && S.s4.answer;
+    groundAt = groundAt.screen === S.screen && !follow ? { screen: S.screen, y: Math.min(groundAt.y, y) } : { screen: S.screen, y };
     return groundAt.y;
   }
 
@@ -1111,7 +1123,9 @@
 
     drawBg(ctx, W, H, t);
 
-    const target = POS[S.screen];
+    const target = [...POS[S.screen]];
+    // 결과 화면은 화면 위와 대사 사이의 가운데 (D-044)
+    if (S.screen === "S4") { const g4 = groundY(r.top); if (g4 !== null) target[0] = (g4 / 2 - 24) / H; }
     const k = reduce ? 1 : 0.08;
     cur.y += (target[0] - cur.y) * k;
     cur.s += (target[1] - cur.s) * k;
@@ -1143,7 +1157,10 @@
     if (flyT0 && (S.screen === "S1" || S.screen === "S4")) {
       const p = (now - flyT0) / 1000 / FLY_SEC;
       if (p < 1) {
-        const m = flyMotion(p, y - H * 0.14, H * 0.52 - y, W / 2 - 62);
+        // 대사가 52%보다 위에 있으면 꽁무니가 닿기 전에 멈춘다
+        const gy = groundY(r.top);
+        const low = gy === null ? H * 0.52 : Math.min(H * 0.52, gy - (UNIT + 4) * s);
+        const m = flyMotion(p, y - H * 0.14, low - y, W / 2 - 62);
         if (!reduce) {
           x += m.x; y += m.y;
           pose = { face: m.face, tilt: m.tilt, fast: true };

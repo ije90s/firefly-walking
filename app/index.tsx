@@ -595,6 +595,7 @@ export default function HomeScreen() {
             glow={glowLevel(lights)}
             onTap={() => logEvent('firefly_tap', { screen: 'home' })}
             lamp={lamp}
+            groundY={groundY}
           />
         )}
       </View>
