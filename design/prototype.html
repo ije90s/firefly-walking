@@ -626,7 +626,15 @@
   }
 
   // 빛은 산책이 끝날 때가 아니라 "밖 공기 어땠어요?"에 답한 뒤 들어온다 (D-012)
+  // 답한 뒤 버튼이 줄어도 대사는 제자리에 두고, 남는 공간은 대사와 버튼 사이에 둔다 (D-045)
+  function holdS4(on) {
+    const sp = $("#S4 .spacer");
+    sp.style.flex = on ? `0 1 ${sp.offsetHeight}px` : "";
+    $("#rMore").style.marginTop = on ? "auto" : "";
+  }
+
   function enterS4(mode, m) {
+    holdS4(false);
     hideOverlays();
     S.walk = null;
     const asks = m >= 3;
@@ -656,6 +664,7 @@
     const s4 = S.s4;
     if (!s4 || s4.answer) return;
     s4.answer = fb;
+    holdS4(true);
     s4.t0 = performance.now();
     let delay = 500;
     if (fb === "notout") {
@@ -975,7 +984,7 @@
     }
     ctx.fillStyle = vert(G - 26, G, [[0, "rgba(12,19,40,0)"], [1, ground]]); ctx.fillRect(0, G - 26, W, 26);
   }
-  // 대사 윗부분의 높이. 답한 뒤 대사가 내려가도 배경은 그대로 두도록 화면에 들어온 뒤 가장 높았던 자리를 쓴다
+  // 대사 윗부분의 높이. 대사 자리가 바뀌어도 배경은 그대로 두도록 화면에 들어온 뒤 가장 높았던 자리를 쓴다
   let groundAt = { screen: null, y: 0 };
   function groundY(top) {
     const el = [...document.querySelectorAll("#phone .speaker")].find((e) => e.offsetParent && !e.closest(".scrim"));

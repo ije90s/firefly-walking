@@ -79,9 +79,9 @@ export default function ResultScreen() {
 
   // 물가 배경에 비칠 반딧불이 빛 (D-042)
   const lamp = useSharedValue<Lamp>({ x: 0, y: 0, light: 0 });
-  const { groundY, onTextLayout } = useGround();
+  const { groundY, groundFresh, onTextLayout } = useGround();
   // 반딧불이와 방울은 화면 위와 대사 사이의 가운데에 둔다 (D-044).
-  // 답한 뒤 버튼이 줄어 대사가 내려가도 움직이지 않게, 움직이지 않는 땅(groundY)을 기준으로 잰다
+  // 움직이지 않는 땅(groundY)을 기준으로 재서 답한 뒤에도 그대로 있다
   const [topY, setTopY] = useState<number | null>(null);
   const topSpace =
     groundY === null || topY === null ? null : Math.max(0, (groundY - topY - FIGURE_HEIGHT) / 2);
@@ -221,11 +221,18 @@ export default function ResultScreen() {
   // 모은 빛 방울은 그날 첫 빛일 때만 반딧불이 아래에서 기다린다
   const showDrop = result.kind === 'firstLight';
 
+  // 답하면 버튼이 3개에서 1개로 줄어든다. 위 칸의 높이를 답하기 전대로 고정해 대사가 내려가지 않게 하고,
+  // 남는 공간은 대사와 버튼 사이에 둔다 (D-045). 창 크기가 바뀌면 고정을 풀어 자리를 다시 잰다
+  const heldTop =
+    answered !== null && groundFresh && groundY !== null && topY !== null
+      ? { flexGrow: 0, flexShrink: 1, height: groundY - topY }
+      : null;
+
   return (
     <SafeAreaView style={styles.container}>
       {groundY !== null && <StreamBackground groundY={groundY} lamp={lamp} />}
       <View
-        style={[styles.top, topSpace === null ? styles.topCenter : { paddingTop: topSpace }]}
+        style={[styles.top, topSpace === null ? styles.topCenter : { paddingTop: topSpace }, heldTop]}
         onLayout={(e) => setTopY(e.nativeEvent.layout.y)}
       >
         <Firefly
@@ -269,6 +276,7 @@ export default function ResultScreen() {
       </Text>
       <Text style={styles.line}>{text.line}</Text>
       <Text style={styles.sub}>{text.sub}</Text>
+      {heldTop && <View style={styles.spacer} />}
 
       {!showsNext ? (
         <View style={styles.actions}>
@@ -331,6 +339,9 @@ const styles = StyleSheet.create({
     marginTop: DROP_OFFSET,
     width: DROP_SIZE * 0.72,
     height: DROP_SIZE,
+  },
+  spacer: {
+    flexGrow: 1,
   },
   speaker: {
     color: colors.muted,
