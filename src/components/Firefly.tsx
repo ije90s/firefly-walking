@@ -82,6 +82,11 @@ export type FireflyProps = {
   lamp?: SharedValue<Lamp>;
   /** 대사가 시작하는 높이 (useGround). 넘기면 큰 비행이 대사를 가리지 않는다 (D-041) */
   groundY?: number | null;
+  /**
+   * 화면이 이 칸을 처음 자리에서 내려 놓은 거리 (dp, D-046). now는 지금, to는 다 내려온 뒤.
+   * 움직이는 중에는 화면에서 잰 자리가 정확하지 않아, 처음 자리에 이 값을 더해 쓴다
+   */
+  shift?: { now: SharedValue<number>; to: number };
 };
 
 export type ScreenReaction = FireflyReaction | 'absorb';
@@ -139,7 +144,7 @@ function mix(from: Rgb, to: Rgb, k: number): string {
  * 화면이 차지하는 칸은 몸 크기의 3배다. 이 칸 전체가 터치 영역이다 (그림보다 넉넉하게).
  * 후광은 그 칸보다 넓게 그린다. 큰 비행은 칸 밖으로 날아갔다가 돌아온다.
  */
-export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, groundY = null }: FireflyProps) {
+export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, groundY = null, shift }: FireflyProps) {
   const u = baseSize;
   const box = u * 3;
   const canvasSize = u * CANVAS_SCALE;
@@ -161,6 +166,10 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, gro
   const wiggleP = useSharedValue(0);
   const roomUp = useSharedValue(0);
   const roomDown = useSharedValue(0);
+  const shiftNow = shift?.now;
+  const shiftTo = shift?.to;
+  // 쉬는 반딧불이 가운데의 화면 자리 (shift를 더하기 전)
+  const home = useSharedValue({ x: screenW / 2, y: 0 });
   const absorbP = useSharedValue(0);
 
   // 밝기. 처음에는 바로, 그 뒤 바뀌면 천천히 (S4 흡수 뒤 밝아짐). 애니메이션 줄이기면 바로
@@ -236,7 +245,8 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, gro
       wiggleP.set(1);
       // 지금 화면에서의 자리를 재서 위아래로 날 수 있는 거리를 정한다
       frameRef.current?.measureInWindow((_x, y, _w, h) => {
-        const center = y + h / 2;
+        // 내려오는 중에 눌러도 대사를 가리지 않게 다 내려온 자리로 계산한다
+        const center = shiftTo === undefined ? y + h / 2 : home.get().y + shiftTo;
         const up = center - screenH * FLY_TOP;
         // 몸 가운데에서 꽁무니 끝까지는 몸 크기보다 조금 짧다. 떠 있는 움직임만큼 더 비운다
         const down = flyRoomDown(center, screenH, groundY, u + BOB);
@@ -248,7 +258,7 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, gro
         leaveTrail(flyCrumbs(up, down, roomSide, tail));
       });
     },
-    [crumbs, trailMs, flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, groundY, u, reduceMotion, leaveTrail],
+    [crumbs, trailMs, flyP, flyAmount, wiggleP, absorbP, burstMs, roomUp, roomDown, roomSide, screenH, groundY, shiftTo, home, u, reduceMotion, leaveTrail],
   );
 
   const onPress = () => {
@@ -312,15 +322,15 @@ export function Firefly({ stage, glow, baseSize = 48, onTap, reaction, lamp, gro
   const light = useDerivedValue(() => lit.value * flash.value);
 
   // 배경에 비출 빛
-  const home = useSharedValue({ x: screenW / 2, y: 0 });
   const onFrameLayout = () => {
-    if (!lamp) return;
+    // 내려온 뒤에 재면 내려온 거리가 두 번 더해질 수 있어 처음 자리에서만 잰다
+    if (!lamp || (shiftNow && shiftNow.get() !== 0)) return;
     frameRef.current?.measureInWindow((x, y, w, h) => home.set({ x: x + w / 2, y: y + h / 2 }));
   };
   useAnimatedReaction(
     () => ({
       x: home.get().x + (reduceMotion ? 0 : fly.value.x) + (BODY_SHIFT + TAIL.x * fly.value.face) * u,
-      y: home.get().y + (reduceMotion ? 0 : fly.value.y) + TAIL.y * u,
+      y: home.get().y + (shiftNow?.get() ?? 0) + (reduceMotion ? 0 : fly.value.y) + TAIL.y * u,
       light: lit.value * Math.min(1.5, flash.value),
     }),
     (now) => lamp?.set(now),

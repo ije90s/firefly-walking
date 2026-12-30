@@ -1,9 +1,10 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { BackHandler, type LayoutChangeEvent, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withTiming,
@@ -81,10 +82,28 @@ export default function ResultScreen() {
   const lamp = useSharedValue<Lamp>({ x: 0, y: 0, light: 0 });
   const { groundY, groundFresh, onTextLayout } = useGround();
   // 반딧불이와 방울은 화면 위와 대사 사이의 가운데에 둔다 (D-044).
-  // 움직이지 않는 땅(groundY)을 기준으로 재서 답한 뒤에도 그대로 있다
   const [topY, setTopY] = useState<number | null>(null);
   const topSpace =
     groundY === null || topY === null ? null : Math.max(0, (groundY - topY - FIGURE_HEIGHT) / 2);
+
+  // 답한 뒤 물가와 대사가 내려온 거리 (D-046). 셋이 한 값을 함께 써서 어긋나지 않는다.
+  // 반딧불이는 넓어진 자리의 가운데로 가므로 절반만 내려온다
+  const [dropTo, setDropTo] = useState(0);
+  const drop = useSharedValue(0);
+  const halfDrop = useDerivedValue(() => drop.get() / 2);
+  const textStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drop.get() }] }));
+  const figureStyle = useAnimatedStyle(() => ({ transform: [{ translateY: halfDrop.get() }] }));
+  const onSpacerLayout = (e: LayoutChangeEvent) => {
+    const to = e.nativeEvent.layout.height;
+    setDropTo(to);
+    drop.set(
+      reduceMotion ? to : withTiming(to, { duration: SETTLE_DOWN_MS, easing: Easing.inOut(Easing.cubic) }),
+    );
+  };
+  // 창 크기가 바뀌면 처음부터 다시 잰다
+  useEffect(() => {
+    if (!groundFresh) drop.set(0);
+  }, [groundFresh, drop]);
 
   // 3분 이상이면 저장된 질문(pendingFeedback)을 쓴다. 앱을 껐다 켜서 홈에서 왔을 때도 같다.
   // 3분 미만은 질문을 저장하지 않으므로 S3가 넘긴 값을 쓴다.
@@ -221,8 +240,8 @@ export default function ResultScreen() {
   // 모은 빛 방울은 그날 첫 빛일 때만 반딧불이 아래에서 기다린다
   const showDrop = result.kind === 'firstLight';
 
-  // 답하면 버튼이 3개에서 1개로 줄어든다. 위 칸의 높이를 답하기 전대로 고정해 대사가 내려가지 않게 하고,
-  // 남는 공간은 대사와 버튼 사이에 둔다 (D-045). 창 크기가 바뀌면 고정을 풀어 자리를 다시 잰다
+  // 답하면 버튼이 3개에서 1개로 줄어 자리가 남는다. 위 칸 높이를 답하기 전대로 고정하고 남는 자리(spacer)를 재서,
+  // 그만큼 물가와 대사를 함께 내린다 (D-046). 창 크기가 바뀌면 고정을 풀어 자리를 다시 잰다
   const heldTop =
     answered !== null && groundFresh && groundY !== null && topY !== null
       ? { flexGrow: 0, flexShrink: 1, height: groundY - topY }
@@ -230,9 +249,14 @@ export default function ResultScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {groundY !== null && <StreamBackground groundY={groundY} lamp={lamp} />}
-      <View
-        style={[styles.top, topSpace === null ? styles.topCenter : { paddingTop: topSpace }, heldTop]}
+      {groundY !== null && <StreamBackground groundY={groundY} lamp={lamp} drop={drop} />}
+      <Animated.View
+        style={[
+          styles.top,
+          topSpace === null ? styles.topCenter : { paddingTop: topSpace },
+          heldTop,
+          figureStyle,
+        ]}
         onLayout={(e) => setTopY(e.nativeEvent.layout.y)}
       >
         <Firefly
@@ -250,7 +274,8 @@ export default function ResultScreen() {
               : null
           }
           lamp={lamp}
-          groundY={groundY}
+          groundY={groundY === null ? null : groundY + (heldTop ? dropTo : 0)}
+          shift={{ now: halfDrop, to: heldTop ? dropTo / 2 : 0 }}
         />
         {/* 방울은 누를 일이 없다. 투명해진 뒤에도 반딧불이 꼬리 쪽 터치를 가로채지 않게 */}
         {showDrop ? (
@@ -269,14 +294,14 @@ export default function ResultScreen() {
           // 방울이 없어도 같은 자리를 비워 둔다 (반딧불이 위치가 바뀌지 않게)
           <View style={styles.drop} pointerEvents="none" />
         )}
-      </View>
+      </Animated.View>
 
-      <Text style={styles.speaker} onLayout={onTextLayout}>
-        반딧불이
-      </Text>
-      <Text style={styles.line}>{text.line}</Text>
-      <Text style={styles.sub}>{text.sub}</Text>
-      {heldTop && <View style={styles.spacer} />}
+      <Animated.View style={textStyle} onLayout={onTextLayout}>
+        <Text style={styles.speaker}>반딧불이</Text>
+        <Text style={styles.line}>{text.line}</Text>
+        <Text style={styles.sub}>{text.sub}</Text>
+      </Animated.View>
+      {heldTop && <View style={styles.spacer} onLayout={onSpacerLayout} />}
 
       {!showsNext ? (
         <View style={styles.actions}>
@@ -298,6 +323,9 @@ export default function ResultScreen() {
     </SafeAreaView>
   );
 }
+
+/** 답한 뒤 물가, 대사, 반딧불이가 내려오는 시간. 빛 방울이 꽁무니에 닿기(1.2초) 전에 끝난다 */
+const SETTLE_DOWN_MS = 900;
 
 /** 반딧불이 아래 빛 방울 높이와, 반딧불이 칸에 겹치는 정도 (dp) */
 const DROP_SIZE = 56;
